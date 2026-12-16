@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>Flex Comments</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <header class="head">
+      <img src="../../icons/icon32.png" alt="" width="30" height="30" class="head__icon" />
+      <div>
+        <div class="head__title">Flex Comments</div>
+        <div class="head__subtitle">Комментарии к тексту</div>
+      </div>
+    </header>
+
+    <section class="block">
+      <span class="block__label">Google Таблица</span>
+      <div class="block__row">
+        <span class="block__value" id="sheet-name">не выбрана</span>
+        <a class="link" id="sheet-link" target="_blank" rel="noreferrer noopener" hidden
+          >открыть</a
+        >
+      </div>
+    </section>
+
+    <section class="metrics">
+      <div class="metric">
+        <span class="metric__value" id="comments-count">0</span>
+        <span class="metric__label">комментариев</span>
+      </div>
+      <div class="metric">
+        <span class="metric__value" id="marks-count">—</span>
+        <span class="metric__label">подсветок на странице</span>
+      </div>
+    </section>
+
+    <p class="hint" id="hint">
+      Выделите текст на странице, нажмите правую кнопку мыши и выберите «Добавить комментарий».
+    </p>
+    <p class="error" id="error" hidden></p>
+
+    <div class="actions">
+      <button type="button" class="btn btn--primary" id="sync">Синхронизировать</button>
+      <button type="button" class="btn" id="options">Настройки</button>
+    </div>
+  </body>
+</html>

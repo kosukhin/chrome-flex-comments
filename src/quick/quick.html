@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>Новый комментарий — Flex Comments</title>
+    <link rel="stylesheet" href="quick.css" />
+    <script type="module" src="quick.js"></script>
+  </head>
+  <body>
+    <header class="head">
+      <img src="../../icons/icon32.png" alt="" width="28" height="28" />
+      <div>
+        <div class="head__title">Новый комментарий</div>
+        <div class="head__subtitle" id="page-title"></div>
+      </div>
+    </header>
+
+    <div class="quote" id="quote"></div>
+    <textarea id="input" class="input" placeholder="Что вы думаете об этом фрагменте?"></textarea>
+    <p class="note" id="note"></p>
+    <p class="error" id="error" hidden></p>
+
+    <div class="actions">
+      <button type="button" class="btn" id="cancel">Отмена</button>
+      <button type="button" class="btn btn--primary" id="save">Сохранить</button>
+    </div>
+  </body>
+</html>

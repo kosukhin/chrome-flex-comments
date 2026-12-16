@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Настройки Flex Comments</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="hero">
+        <img class="hero__icon" src="../../icons/icon48.png" alt="" width="48" height="48" />
+        <div class="hero__text">
+          <h1 class="hero__title">Flex Comments</h1>
+          <p class="hero__subtitle">
+            Комментарии к любому тексту в интернете. Хранение — в Google Таблице на вашем Диске.
+          </p>
+        </div>
+      </header>
+
+      <div class="banner" id="client-warning" hidden>
+        <h2 class="banner__title">Нужно настроить OAuth-клиент Google</h2>
+        <p>
+          Расширение ещё не связано с вашим проектом Google Cloud. Без этого Google не выдаст доступ
+          к Диску и Таблицам.
+        </p>
+        <ol class="banner__list">
+          <li>Откройте <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer noopener">Google Cloud Console → OAuth-клиенты</a> и создайте <em>OAuth client ID</em> типа «Chrome Extension».</li>
+          <li>В поле Extension ID укажите <code id="extension-id">—</code>.</li>
+          <li>
+            Включите API (кнопка <em>Enable</em> на странице API):
+            <a href="https://console.cloud.google.com/apis/library/sheets.googleapis.com" target="_blank" rel="noreferrer noopener">Google Sheets API</a> и
+            <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noreferrer noopener">Google Drive API</a>.
+          </li>
+          <li>Скопируйте client ID в <code>manifest.json</code> → <code>oauth2.client_id</code> и перезагрузите расширение.</li>
+          <li>
+            В <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noreferrer noopener">Audience</a>
+            добавьте свой аккаунт в <em>Test users</em> (пока приложение в статусе Testing).
+          </li>
+        </ol>
+        <p class="muted">Подробная инструкция — в файле README.md.</p>
+      </div>
+
+      <section class="card">
+        <div class="card__head">
+          <h2 class="card__title">Аккаунт Google</h2>
+          <span class="status" id="auth-status">
+            <span class="status__dot"></span>
+            <span id="auth-text">Проверяем…</span>
+          </span>
+        </div>
+        <p class="muted" id="auth-email"></p>
+        <div class="row">
+          <button type="button" class="btn btn--primary" data-action="login">Подключить Google</button>
+          <button type="button" class="btn" data-action="check-auth">Проверить доступ</button>
+          <button type="button" class="btn" data-action="logout">Выйти из аккаунта</button>
+        </div>
+
+        <pre class="diag-result" id="diag-result" hidden></pre>
+
+        <details class="diag" id="diag">
+          <summary class="diag__summary">Диагностика подключения к Google</summary>
+
+          <dl class="kv">
+            <dt>ID расширения</dt>
+            <dd>
+              <code id="diag-extension-id">—</code>
+              <button type="button" class="btn btn--small" data-action="copy-extension-id">
+                Копировать
+              </button>
+            </dd>
+
+            <dt>client_id из manifest.json</dt>
+            <dd>
+              <code id="diag-client-id">—</code>
+              <button type="button" class="btn btn--small" data-action="copy-client-id">
+                Копировать
+              </button>
+            </dd>
+
+            <dt>redirect URI для Web-клиента</dt>
+            <dd>
+              <code id="diag-redirect">—</code>
+              <button type="button" class="btn btn--small" data-action="copy-redirect">
+                Копировать
+              </button>
+            </dd>
+
+            <dt>Режим входа</dt>
+            <dd>
+              <select class="input input--select" id="oauth-mode">
+                <option value="auto">Авто: Chrome Extension, затем Web-клиент</option>
+                <option value="chrome">Только Chrome Extension (client_id из манифеста)</option>
+                <option value="web">Только Web-клиент (окно Google)</option>
+              </select>
+            </dd>
+          </dl>
+
+          <div class="diag__block">
+            <p class="label">Прямые ссылки в Google Cloud Console</p>
+            <ul class="links" id="diag-links">
+              <li>
+                <a href="https://console.cloud.google.com/apis/library/sheets.googleapis.com" target="_blank" rel="noreferrer noopener">
+                  Включить Google Sheets API
+                </a>
+              </li>
+              <li>
+                <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noreferrer noopener">
+                  Включить Google Drive API
+                </a>
+              </li>
+              <li>
+                <a href="https://console.cloud.google.com/apis/dashboard" target="_blank" rel="noreferrer noopener">
+                  Список включённых API (APIs &amp; Services)
+                </a>
+              </li>
+              <li>
+                <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer noopener">
+                  OAuth-клиенты (тип «Chrome Extension»)
+                </a>
+              </li>
+              <li>
+                <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noreferrer noopener">
+                  Test users / Audience
+                </a>
+              </li>
+            </ul>
+            <p class="muted">
+              Сверху в консоли должен быть выбран тот же проект, где создан OAuth-клиент. После
+              включения API подождите 1–2 минуты: Google применяет изменения не сразу.
+            </p>
+          </div>
+
+          <div class="diag__block">
+            <label class="label" for="web-client-id">
+              client_id от OAuth-клиента типа «Web application» (необязательно)
+            </label>
+            <div class="row row--tight">
+              <input
+                type="text"
+                class="input"
+                id="web-client-id"
+                placeholder="1234567890-xxxx.apps.googleusercontent.com"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button type="button" class="btn" data-action="save-oauth">Сохранить</button>
+            </div>
+            <p class="muted">
+              Помогает, если Chrome отвечает «bad client id»: в Google Cloud Console у клиента
+              «Web application» добавьте redirect URI
+              <code id="diag-redirect-2">—</code>
+              и впишите его Client ID сюда.
+            </p>
+          </div>
+
+          <p class="muted">
+            Ошибка «bad client id» почти всегда означает, что OAuth-клиент создан другого типа или
+            его Item ID не совпадает с ID расширения, либо не заполнен OAuth consent screen.
+            Подробный чек-лист — в README.md, раздел «Диагностика».
+          </p>
+        </details>
+      </section>
+
+      <section class="card">
+        <div class="card__head">
+          <h2 class="card__title">Google Таблица</h2>
+        </div>
+
+        <div class="sheet" id="sheet-summary">
+          <span class="muted">Таблица не выбрана.</span>
+        </div>
+
+        <div class="row">
+          <button type="button" class="btn btn--primary" data-action="toggle-picker">
+            Выбрать таблицу
+          </button>
+          <button type="button" class="btn" data-action="create-sheet">Создать новую</button>
+          <button type="button" class="btn" data-action="sync">Синхронизировать</button>
+          <button type="button" class="btn btn--danger" data-action="clear-sheet">
+            Отменить выбор
+          </button>
+        </div>
+        <p class="muted" id="sync-state"></p>
+
+        <div class="picker" id="picker" hidden>
+          <div class="row row--tight">
+            <input
+              type="search"
+              class="input"
+              id="picker-search"
+              placeholder="Поиск по названию таблицы"
+            />
+            <button type="button" class="btn" data-action="search">Искать</button>
+            <button type="button" class="btn" data-action="list">Показать все</button>
+          </div>
+          <div class="picker__list" id="picker-list"></div>
+          <div class="picker__manual">
+            <label class="label" for="picker-manual">Или вставьте ссылку на таблицу</label>
+            <div class="row row--tight">
+              <input
+                type="text"
+                class="input"
+                id="picker-manual"
+                placeholder="https://docs.google.com/spreadsheets/d/…"
+              />
+              <button type="button" class="btn" data-action="attach-manual">Подключить</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card__head">
+          <h2 class="card__title">Комментарии</h2>
+          <span class="badge" id="comments-count">0</span>
+        </div>
+        <div class="row row--tight">
+          <input
+            type="search"
+            class="input"
+            id="comments-filter"
+            placeholder="Фильтр по тексту или комментарию"
+          />
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Текст на странице</th>
+                <th>Комментарий</th>
+                <th>Страница</th>
+                <th>Дата</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="comments-body"></tbody>
+          </table>
+          <p class="empty" id="comments-empty" hidden></p>
+        </div>
+      </section>
+
+      <section class="card card--muted">
+        <h2 class="card__title">Как пользоваться</h2>
+        <ol class="steps">
+          <li>Выделите текст на любой странице и нажмите правую кнопку мыши.</li>
+          <li>Выберите «Добавить комментарий» и введите текст комментария.</li>
+          <li>Все вхождения этого текста на странице подчёркиваются штриховой линией.</li>
+          <li>Наведите курсор на подчёркнутый текст — появится подсказка с комментарием.</li>
+        </ol>
+        <p class="muted">
+          Комментарии хранятся на листе <code>Comments</code> выбранной таблицы. Можно в любой момент
+          отменить выбор таблицы и подключить другую — расширение перечитает комментарии из неё.
+        </p>
+      </section>
+    </div>
+
+    <div class="toast" id="toast" hidden></div>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

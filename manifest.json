@@ -1,0 +1,54 @@
+{
+  "manifest_version": 3,
+  "name": "Flex Comments — комментарии к тексту",
+  "version": "1.0.0",
+  "description": "Добавляйте комментарий к выделенному тексту на любой странице. Повторы текста подчёркиваются штриховой линией, комментарии хранятся в Google Таблице.",
+  "minimum_chrome_version": "116",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtTAMRFshS4e5nhwgOrvDvKihMWuHrySRkcNM4+FQmzT4ktBtFAB16QRHJ7tZXAUlqWQ3oBGFAfSoyUihxZAdhQvFLmT25q2y041HGxbNUMyPUqjso7D/2A2dwTM8T2Hrhnq/a3yGfQMW8mHfL8ukI3bGKqD8TpO3ti/sTXZyVt59CxAXaDIPNDtQFbooXfj0BjY6AG4A6HPTGjbz/6umpcA1O3q4r+l8Kqh6Uib34VakyrTCHrNQV7e1hUvnyesbNXcpfeQr0RKgLTpcZ+rej2vU3BqGgoTHTAEkcybmVgdt1X+8U2M80s1jeHmtufhIcA27cqHEcgmRnuZP48+YiwIDAQAB",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Flex Comments",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "options_page": "src/options/options.html",
+  "permissions": ["contextMenus", "storage", "identity", "identity.email"],
+  "host_permissions": [
+    "https://sheets.googleapis.com/*",
+    "https://www.googleapis.com/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*", "file://*/*"],
+      "js": [
+        "src/content/match.js",
+        "src/content/highlight.js",
+        "src/content/content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true,
+      "match_about_blank": true
+    }
+  ],
+  "oauth2": {
+    "client_id": "YOUR_CLIENT_ID.apps.googleusercontent.com",
+    "scopes": [
+      "https://www.googleapis.com/auth/spreadsheets",
+      "https://www.googleapis.com/auth/drive.metadata.readonly"
+    ]
+  }
+}
