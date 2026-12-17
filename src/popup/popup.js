@@ -87,10 +87,10 @@ async function refresh() {
   refs.commentsCount.textContent = String(comments.length);
 
   if (!response.clientConfigured) {
-    showError('OAuth-клиент Google не настроен. Откройте «Настройки» и следуйте README.');
+    showError('Client ID Google не задан. Откройте «Настройки» → «Диагностика подключения к Google».');
   } else if (!response.authorized) {
     showError(
-      'Аккаунт Google не подключён. «Настройки» → «Подключить Google». Ошибка «bad client id» разбирается в «Диагностике».',
+      'Аккаунт Google не подключён. «Настройки» → «Подключить Google». Если вход не удался — откройте «Диагностику».',
     );
   } else if (response.sync?.error) {
     showError(`Ошибка синхронизации: ${response.sync.error}`);

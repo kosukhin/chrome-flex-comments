@@ -22,17 +22,17 @@
         <h2 class="banner__title">Нужно настроить OAuth-клиент Google</h2>
         <p>
           Расширение ещё не связано с вашим проектом Google Cloud. Без этого Google не выдаст доступ
-          к Диску и Таблицам.
+          к Диску и Таблицам. Client ID хранится в настройках расширения, а не в манифесте.
         </p>
         <ol class="banner__list">
-          <li>Откройте <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer noopener">Google Cloud Console → OAuth-клиенты</a> и создайте <em>OAuth client ID</em> типа «Chrome Extension».</li>
-          <li>В поле Extension ID укажите <code id="extension-id">—</code>.</li>
+          <li>Откройте <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer noopener">Google Cloud Console → OAuth-клиенты</a> и создайте <em>OAuth client ID</em> типа <strong>«Web application»</strong>.</li>
+          <li>В поле <em>Authorized redirect URIs</em> добавьте <code id="redirect-uri-warning">—</code>.</li>
           <li>
             Включите API (кнопка <em>Enable</em> на странице API):
             <a href="https://console.cloud.google.com/apis/library/sheets.googleapis.com" target="_blank" rel="noreferrer noopener">Google Sheets API</a> и
             <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noreferrer noopener">Google Drive API</a>.
           </li>
-          <li>Скопируйте client ID в <code>manifest.json</code> → <code>oauth2.client_id</code> и перезагрузите расширение.</li>
+          <li>Скопируйте Client ID и вставьте его в блок «Диагностика подключения к Google» ниже, затем нажмите «Сохранить».</li>
           <li>
             В <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noreferrer noopener">Audience</a>
             добавьте свой аккаунт в <em>Test users</em> (пока приложение в статусе Testing).
@@ -70,7 +70,7 @@
               </button>
             </dd>
 
-            <dt>client_id из manifest.json</dt>
+            <dt>client_id Web-клиента (из настроек)</dt>
             <dd>
               <code id="diag-client-id">—</code>
               <button type="button" class="btn btn--small" data-action="copy-client-id">
@@ -84,15 +84,6 @@
               <button type="button" class="btn btn--small" data-action="copy-redirect">
                 Копировать
               </button>
-            </dd>
-
-            <dt>Режим входа</dt>
-            <dd>
-              <select class="input input--select" id="oauth-mode">
-                <option value="auto">Авто: Chrome Extension, затем Web-клиент</option>
-                <option value="chrome">Только Chrome Extension (client_id из манифеста)</option>
-                <option value="web">Только Web-клиент (окно Google)</option>
-              </select>
             </dd>
           </dl>
 
@@ -133,7 +124,7 @@
 
           <div class="diag__block">
             <label class="label" for="web-client-id">
-              client_id от OAuth-клиента типа «Web application» (необязательно)
+              client_id от OAuth-клиента типа «Web application»
             </label>
             <div class="row row--tight">
               <input
@@ -147,17 +138,16 @@
               <button type="button" class="btn" data-action="save-oauth">Сохранить</button>
             </div>
             <p class="muted">
-              Помогает, если Chrome отвечает «bad client id»: в Google Cloud Console у клиента
-              «Web application» добавьте redirect URI
+              В Google Cloud Console у клиента «Web application» добавьте redirect URI
               <code id="diag-redirect-2">—</code>
-              и впишите его Client ID сюда.
+              и впишите его Client ID сюда. Client ID хранится только в настройках расширения.
             </p>
           </div>
 
           <p class="muted">
-            Ошибка «bad client id» почти всегда означает, что OAuth-клиент создан другого типа или
-            его Item ID не совпадает с ID расширения, либо не заполнен OAuth consent screen.
-            Подробный чек-лист — в README.md, раздел «Диагностика».
+            Ошибка «bad client id» / «invalid_client» означает, что указан Client ID не от того
+            OAuth-клиента: нужен тип «Web application» с добавленным redirect URI, а проект —
+            тот же, где включены API и заполнен OAuth consent screen. Подробный чек-лист — в README.md.
           </p>
         </details>
       </section>

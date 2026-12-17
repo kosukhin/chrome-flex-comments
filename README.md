@@ -19,9 +19,9 @@
 - Хранение в Google Таблице: расширение само создаёт лист `Comments` и шапку.
 - В настройках: вход в Google, выбор таблицы из списка на Диске, вставка ссылки на таблицу,
   создание новой таблицы, отмена выбора, ручная синхронизация, список комментариев с удалением.
-- Диагностика входа в Google: ID расширения, текущий `client_id`, redirect URI, кнопка «Проверить
-  доступ» с исходным текстом ошибки и резервный вход через OAuth-клиент «Web application»
-  (отдельное окно Google) — на случай ошибки `bad client id`.
+- Вход в Google через OAuth-клиент «Web application»: `client_id` задаётся в настройках
+  расширения (не в манифесте), окно входа открывает Google. Диагностика: ID расширения,
+  текущий `client_id`, redirect URI и кнопка «Проверить доступ» с исходным текстом ошибки.
 - Попап показывает, какая таблица подключена, сколько комментариев и сколько подсветок на
   текущей странице.
 - Если на странице нельзя показать встроенный диалог (PDF-вьюер, `chrome://`, магазин Chrome),
@@ -72,29 +72,22 @@ Google не выдаёт доступ к Диску без OAuth-клиента,
    - нажимать «Publish» не обязательно.
 4. Создайте клиент в разделе [Google Auth Platform → Clients](https://console.cloud.google.com/auth/clients)
    (старый путь — **Credentials → Create credentials → OAuth client ID**):
-   - тип приложения — **Chrome Extension**;
-   - **Item ID** — ID расширения: `ejncgbhkibemaacphfalbaiholkknhbo`.
-5. Скопируйте полученный **Client ID** и подставьте его в `manifest.json`:
+   - тип приложения — **Web application**;
+   - в **Authorized redirect URIs** добавьте адрес:
+     `https://ejncgbhkibemaacphfalbaiholkknhbo.chromiumapp.org/`
+     (точное значение показывает «Диагностика» в настройках расширения и кнопка «Копировать»).
+5. Скопируйте полученный **Client ID**.
+6. Откройте настройки расширения (иконка → «Настройки») → раскройте
+   **«Диагностика подключения к Google»**, вставьте Client ID в поле
+   *«client_id от OAuth-клиента типа «Web application»»* и нажмите **«Сохранить»**.
+   `manifest.json` править не нужно — Client ID хранится в настройках расширения.
+7. Нажмите **«Подключить Google»** — откроется отдельное окно согласия Google. Если
+   предупреждение о неподтверждённом приложении: «Дополнительно» → «Перейти к приложению».
 
-   ```json
-   "oauth2": {
-     "client_id": "ВАШ_CLIENT_ID.apps.googleusercontent.com",
-     "scopes": [
-       "https://www.googleapis.com/auth/spreadsheets",
-       "https://www.googleapis.com/auth/drive.metadata.readonly"
-     ]
-   }
-   ```
-
-6. На `chrome://extensions` нажмите **Обновить** у расширения.
-7. Откройте настройки расширения (иконка → «Настройки») и нажмите **«Подключить Google»** —
-   появится окно согласия Google. Если предупреждение о неподтверждённом приложении: «Дополнительно»
-   → «Перейти к приложению».
-
-Если вместо окна согласия появляется ошибка **`bad client id`** — откройте в настройках
-расширения блок «Диагностика подключения к Google»: там показаны ID расширения и текущий
-`client_id`, а кнопка «Проверить доступ» выводит исходный текст ошибки. Чек-лист и резервный
-способ входа описаны в разделе [«Диагностика»](#диагностика).
+Если Google отвечает ошибкой **`invalid_client` / `bad client id`** или **`redirect_uri_mismatch`** —
+откройте блок «Диагностика подключения к Google»: там показаны ID расширения, текущий `client_id`
+и redirect URI, а кнопка «Проверить доступ» выводит исходный текст ошибки. Чек-лист — в разделе
+[«Диагностика»](#диагностика).
 
 ### Не вижу раздел «APIs & Services» в консоли
 
@@ -173,8 +166,6 @@ Google не выдаёт доступ к Диску без OAuth-клиента,
 
 ```bash
 npm run build
-# или сразу с вашим OAuth-клиентом, чтобы не править manifest вручную:
-CFC_CLIENT_ID=xxxx.apps.googleusercontent.com npm run build
 ```
 
 В `dist/` появляются:
@@ -239,14 +230,14 @@ Chrome не ставит `.crx` из файла, если расширение �
 ## Структура проекта
 
 ```
-manifest.json                  Манифест MV3: права, content-скрипты, OAuth
+manifest.json                  Манифест MV3: права, content-скрипты
 icons/                         Иконки 16/32/48/128
 src/
   background.js                Service worker: меню, диалог, OAuth, сообщения
   lib/
     constants.js               Ключи хранилища, имя листа, ID меню, scopes
     errors.js                  Пользовательские ошибки и их текст
-    auth.js                    Вход в Google: getAuthToken, Web-flow, диагностика
+    auth.js                    Вход в Google (Web-клиент), диагностика
     google.js                  Sheets API + Drive API
     store.js                   chrome.storage.local (настройки, кеш, статус)
     comments-service.js        Синхронизация, добавление, удаление
@@ -334,51 +325,47 @@ npm run icons      # перегенерировать иконки (нужен p
 ## Диагностика
 
 Настройки расширения → карточка «Аккаунт Google» → **«Диагностика подключения к Google»**:
-там видны ID расширения, `client_id` из манифеста, redirect URI для Web-клиента, кнопка
-**«Проверить доступ»** (показывает сырой текст ошибки Google) и переключатель режима входа.
+там видны ID расширения, текущий `client_id` (из настроек), redirect URI для Web-клиента и кнопка
+**«Проверить доступ»** (показывает исходный текст ошибки Google).
 
-### Ошибка `OAuth2 request failed: ... 'bad client id: {0}'`
+### Как устроен вход
 
-Это ответ Chrome/Google на `chrome.identity.getAuthToken`: OAuth-клиент не соответствует
-расширению. Проверяйте по порядку (после каждой правки — `chrome://extensions` → «Обновить»):
+Расширение входит через `chrome.identity.launchWebAuthFlow` и OAuth-клиент типа
+**«Web application»**. `client_id` хранится в настройках расширения (`chrome.storage.local`),
+а не в `manifest.json`, поэтому сменить клиент можно без пересборки. Токен живёт около часа;
+когда он истекает, расширение пытается обновить его тихо, а если Google требует выбор
+аккаунта — нужно снова нажать «Подключить Google».
 
-1. **Тип клиента.** В Google Cloud Console → Credentials → ваш OAuth client должен быть типа
-   **Chrome Extension**. Клиент типа «Web application» или «Desktop app» даёт именно
-   `bad client id`.
-2. **Item ID.** У клиента типа «Chrome Extension» поле Item ID должно быть ровно
-   `ejncgbhkibemaacphfalbaiholkknhbo` (или тем ID, что показывает «Диагностика»). ID расширения
-   зафиксирован полем `key` в `manifest.json`, поэтому он не меняется между перезагрузками.
-3. **OAuth consent screen.** Он должен быть заполнен (тип External, название, e-mail поддержки),
-   а ваш аккаунт — добавлен в **Test users**. Если экран согласия не настроен, Google тоже
-   отвечает `bad client id`.
-4. **Client ID скопирован целиком** — без пробелов, кавычек и символов перевода строки, вид
-   `1234567890-xxxxxxxx.apps.googleusercontent.com`. Это не «Client secret».
-5. **Сбросить кеш.** «Выйти из аккаунта» (сбрасывает кеш токенов) → «Подключить Google». Если
-   Chrome закешировал токен от старого клиента, помогает перезапуск браузера.
+### Ошибка `invalid_client` / `bad client id`
 
-Если после этого ошибка остаётся — используйте резервный способ входа (ниже).
+Google не принимает указанный Client ID. Проверяйте по порядку:
 
-### Резервный вход через клиент «Web application»
+1. **Тип клиента.** В Google Cloud Console → Credentials ваш OAuth client должен быть типа
+   **Web application**. Клиент типа «Chrome Extension» или «Desktop app» не подходит.
+2. **redirect URI.** В настройках клиента в **Authorized redirect URIs** должен быть адрес
+   `https://ejncgbhkibemaacphfalbaiholkknhbo.chromiumapp.org/` — ровно как в «Диагностике».
+3. **Client ID скопирован целиком** — без пробелов и кавычек, вид
+   `1234567890-xxxxxxxx.apps.googleusercontent.com` (это не «Client secret»).
+4. **Один и тот же проект.** OAuth-клиент, включённые Sheets/Drive API и OAuth consent screen
+   должны быть в одном проекте Google Cloud.
+5. **OAuth consent screen** заполнен (тип External, название, e-mail), а ваш аккаунт добавлен
+   в **Test users**.
 
-Расширение умеет входить и через `chrome.identity.launchWebAuthFlow` — тогда `getAuthToken` не
-используется вообще:
+### Ошибка `redirect_uri_mismatch`
 
-1. В Credentials создайте OAuth client типа **Web application**.
-2. В **Authorized redirect URIs** добавьте адрес из «Диагностики» (кнопка «Копировать» рядом с
-   `redirect URI для Web-клиента`), он выглядит так:
-   `https://ejncgbhkibemaacphfalbaiholkknhbo.chromiumapp.org/`
-3. В настройках расширения → «Диагностика»: режим входа → **«Только Web-клиент»** (или «Авто»,
-   чтобы сначала пробовался Chrome), вставьте Client ID и нажмите «Сохранить».
-4. «Подключить Google» — откроется отдельное окно Google.
+В окне Google адрес возврата не совпал с тем, что прописан у клиента. Скопируйте redirect URI
+из «Диагностики» и добавьте его в **Authorized redirect URIs** у OAuth-клиента «Web application».
 
-Токен такого входа хранится в `chrome.storage.local` до истечения срока (сбрасывается кнопкой
-«Выйти из аккаунта»).
+### Сброс входа
+
+Кнопка **«Выйти из аккаунта»** очищает сохранённый токен и «забывает» аккаунт — при следующем
+запуске нужно снова нажать «Подключить Google».
 
 ### Остальные симптомы
 
 | Симптом | Что делать |
 | --- | --- |
-| «OAuth-клиент Google не настроен» | Укажите `client_id` в `manifest.json` (см. инструкцию выше) и обновите расширение |
+| «OAuth-клиент Google не настроен» | Укажите `client_id` OAuth-клиента «Web application» в «Диагностике» настроек (см. выше) |
 | «Google API отключён в вашем проекте» | Включите Google Sheets API и Google Drive API в Google Cloud Console |
 | «Недостаточно прав доступа» | Настройки → «Выйти из аккаунта» → «Подключить Google» заново |
 | `redirect_uri_mismatch` в окне Google | Добавьте redirect URI из «Диагностики» в настройки Web-клиента |

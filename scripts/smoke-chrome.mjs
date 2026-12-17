@@ -206,13 +206,13 @@ try {
   const diagnostics = await optionsPage.evaluate(() => ({
     extensionId: document.getElementById('diag-extension-id').textContent,
     redirectUri: document.getElementById('diag-redirect').textContent,
-    mode: document.getElementById('oauth-mode').value,
+    redirectWarn: document.getElementById('redirect-uri-warning').textContent,
     hasAuthHint: document.getElementById('client-warning').hidden === false,
     links: [...document.querySelectorAll('#diag-links a')].map((link) => link.getAttribute('href')),
   }));
   assert.equal(diagnostics.extensionId, extensionId);
   assert.equal(diagnostics.redirectUri, `https://${extensionId}.chromiumapp.org/`);
-  assert.equal(diagnostics.mode, 'auto');
+  assert.equal(diagnostics.redirectWarn, `https://${extensionId}.chromiumapp.org/`);
   assert.equal(diagnostics.hasAuthHint, true, 'без client_id должен быть баннер настройки OAuth');
   assert.ok(
     diagnostics.links.includes('https://console.cloud.google.com/apis/library/sheets.googleapis.com'),

@@ -1,23 +1,25 @@
 /**
- * Доступ к Google.
+ * Доступ к Google через OAuth-клиент типа «Web application».
  *
- * Основной путь — chrome.identity.getAuthToken и OAuth-клиент типа
- * «Chrome Extension» (client_id в manifest.json). Он не требует окна входа, но
- * чувствителен к настройке Google Cloud: «bad client id» означает, что клиент
- * не соответствует ID расширения, создан другого типа или не заполнен
- * OAuth consent screen.
+ * Расширение использует chrome.identity.launchWebAuthFlow: client_id вводится
+ * пользователем в настройках и хранится в chrome.storage.local, а не в
+ * manifest.json. Это позволяет менять OAuth-клиент без пересборки расширения.
  *
- * Альтернативный путь — chrome.identity.launchWebAuthFlow и OAuth-клиент типа
- * «Web application» (client_id вводится в настройках, redirect URI —
- * https://<id>.chromiumapp.org/).
+ * redirect URI — https://<id>.chromiumapp.org/ — его нужно добавить в настройки
+ * OAuth-клиента «Web application» в Google Cloud Console.
+ *
+ * Токен входа хранится в chrome.storage.local. Когда он истекает, расширение
+ * пытается обновить его тихо (prompt=none); если Google требует выбор аккаунта,
+ * потребуется нажать «Подключить Google».
  */
 
-import { CLIENT_ID_PLACEHOLDER, OAUTH_SCOPES, STORAGE_KEYS } from './constants.js';
+import { OAUTH_SCOPES, STORAGE_KEYS } from './constants.js';
 import { UserError } from './errors.js';
 import * as store from './store.js';
 
 const TOKEN_MARGIN_MS = 60 * 1000;
 const AUTH_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
+const CLIENT_ID_SUFFIX = '.apps.googleusercontent.com';
 
 /**
  * @returns {string}
@@ -28,26 +30,6 @@ export function getExtensionId() {
   } catch {
     return '';
   }
-}
-
-/**
- * @returns {string}
- */
-export function getManifestClientId() {
-  try {
-    const manifest = chrome.runtime.getManifest();
-    return String(manifest?.oauth2?.client_id || '').trim();
-  } catch {
-    return '';
-  }
-}
-
-/**
- * @returns {boolean}
- */
-export function isManifestClientConfigured() {
-  const clientId = getManifestClientId();
-  return Boolean(clientId) && !clientId.includes(CLIENT_ID_PLACEHOLDER);
 }
 
 /**
@@ -62,100 +44,61 @@ export function getRedirectUrl() {
 }
 
 /**
- * Данные для страницы настроек: что именно сейчас настроено.
+ * Проверяет, похож ли текст на реальный OAuth Client ID.
+ * @param {unknown} value
+ * @returns {boolean}
  */
-export function getAuthDiagnostics() {
-  const manifestClientId = getManifestClientId();
+export function isValidClientId(value) {
+  const text = String(value || '').trim();
+  if (!text.endsWith(CLIENT_ID_SUFFIX)) return false;
+  const prefix = text.slice(0, -CLIENT_ID_SUFFIX.length);
+  return prefix.length > 0 && /^[0-9A-Za-z._-]+$/.test(prefix);
+}
+
+/**
+ * @returns {Promise<string>}
+ */
+export async function getWebClientId() {
+  const settings = await store.getSettings();
+  return settings.oauth?.webClientId || '';
+}
+
+/**
+ * @returns {Promise<boolean>}
+ */
+export async function isClientConfigured() {
+  return isValidClientId(await getWebClientId());
+}
+
+/**
+ * Данные для страницы настроек: что именно сейчас настроено.
+ * @returns {Promise<{extensionId: string, redirectUri: string, webClientId: string, clientConfigured: boolean}>}
+ */
+export async function getAuthDiagnostics() {
+  const webClientId = await getWebClientId();
   return {
     extensionId: getExtensionId(),
-    manifestClientId,
-    manifestClientConfigured: isManifestClientConfigured(),
     redirectUri: getRedirectUrl(),
+    webClientId,
+    clientConfigured: isValidClientId(webClientId),
   };
 }
 
 /**
- * Инструкция, если OAuth-клиент не настроен вообще.
+ * Инструкция, если OAuth-клиент не настроен.
  * @returns {string}
  */
-function manifestInstructions() {
-  const { extensionId } = getAuthDiagnostics();
+function clientInstructions() {
+  const redirectUri = getRedirectUrl();
   return [
     'OAuth-клиент Google не настроен — без него нет доступа к Диску и Таблицам.',
-    `1. Создайте OAuth client типа «Chrome Extension» с Item ID ${extensionId}.`,
-    '2. Включите Google Sheets API и Google Drive API в Google Cloud Console.',
-    '3. Заполните OAuth consent screen и добавьте свой аккаунт в Test users.',
-    '4. Впишите Client ID в manifest.json → oauth2.client_id и обновите расширение.',
-    'Альтернатива: укажите client_id от клиента «Web application» в разделе «Диагностика» —',
-    'тогда вход пойдёт через отдельное окно Google.',
+    '1. В Google Cloud Console создайте OAuth-клиент типа «Web application».',
+    `2. В «Authorized redirect URIs» добавьте: ${redirectUri || 'https://<id>.chromiumapp.org/'}`,
+    '3. Включите Google Sheets API и Google Drive API в этом же проекте.',
+    '4. Заполните OAuth consent screen и добавьте свой аккаунт в Test users.',
+    '5. Скопируйте Client ID в Настройки → «Диагностика подключения к Google» и сохраните.',
+    `   ID расширения: ${getExtensionId()}.`,
   ].join('\n');
-}
-
-/**
- * Превращает сырую ошибку chrome.identity.getAuthToken в понятную инструкцию.
- * @param {unknown} error
- * @returns {UserError}
- */
-export function mapChromeTokenError(error) {
-  const message = String(error?.message || error || '').trim();
-  const { extensionId, manifestClientId } = getAuthDiagnostics();
-
-  if (/bad client id|invalid_client|unauthorized_client|OAuth2 request failed/i.test(message)) {
-    return new UserError(
-      [
-        `Google отклонил OAuth-клиент расширения: «${message}».`,
-        '',
-        'Проверьте в Google Cloud Console:',
-        '1. Тип клиента — «Chrome Extension» (не «Web application» и не «Desktop app»).',
-        `2. Item ID клиента совпадает с ID расширения: ${extensionId}.`,
-        '3. OAuth consent screen заполнен, а ваш аккаунт добавлен в Test users.',
-        '4. В manifest.json → oauth2.client_id указан именно Client ID, без пробелов и кавычек.',
-        `   Сейчас там: ${manifestClientId || '—'}.`,
-        '',
-        'После правок: chrome://extensions → «Обновить» у расширения,',
-        'затем в настройках «Выйти из аккаунта» и «Подключить Google» заново.',
-        'Если ошибка остаётся — откройте «Диагностика подключения к Google» и укажите',
-        'client_id от клиента типа «Web application»: вход пойдёт через окно Google.',
-      ].join('\n'),
-      'bad-client',
-    );
-  }
-
-  if (/not signed in|not granted|interaction required|did not approve|user did not/i.test(message)) {
-    return new UserError(
-      'Нужно войти в аккаунт Google и выдать доступ: нажмите «Подключить Google».',
-      'auth',
-    );
-  }
-
-  return new UserError(`Не удалось получить доступ к Google: ${message}`, 'auth');
-}
-
-/**
- * @param {boolean} interactive
- * @returns {Promise<string>}
- */
-function chromeGetToken(interactive) {
-  return new Promise((resolve, reject) => {
-    try {
-      chrome.identity.getAuthToken({ interactive, scopes: OAUTH_SCOPES }, (token) => {
-        const lastError = chrome.runtime.lastError;
-        if (lastError) {
-          reject(
-            new UserError(lastError.message || 'chrome.identity: неизвестная ошибка', 'auth'),
-          );
-          return;
-        }
-        if (!token) {
-          reject(new UserError('Google не выдал токен доступа.', 'auth'));
-          return;
-        }
-        resolve(token);
-      });
-    } catch (error) {
-      reject(error);
-    }
-  });
 }
 
 /**
@@ -190,6 +133,10 @@ async function storeWebToken(accessToken, expiresIn) {
   });
 }
 
+/**
+ * Убирает кешированный токен входа.
+ * @returns {Promise<void>}
+ */
 export async function clearCachedWebToken() {
   try {
     await chrome.storage.local.remove(STORAGE_KEYS.authToken);
@@ -197,7 +144,6 @@ export async function clearCachedWebToken() {
     /* хранилище недоступно — не критично */
   }
 }
-
 
 /**
  * Вход через отдельное окно Google (OAuth-клиент «Web application»).
@@ -223,9 +169,15 @@ async function webFlowGetToken(clientId, interactive) {
   try {
     responseUrl = await chrome.identity.launchWebAuthFlow({ url: url.toString(), interactive });
   } catch (error) {
+    if (!interactive) {
+      throw new UserError(
+        'Нужно подключить аккаунт Google: Настройки → «Подключить Google».',
+        'auth',
+      );
+    }
     throw new UserError(
       `Не удалось открыть окно Google: ${error?.message || error}. ` +
-        `Проверьте, что в OAuth-клиенте добавлен redirect URI ${redirectUri}.`,
+        `Проверьте, что в OAuth-клиенте «Web application» добавлен redirect URI ${redirectUri}.`,
       'auth',
     );
   }
@@ -238,6 +190,17 @@ async function webFlowGetToken(clientId, interactive) {
   const errorCode = params.get('error');
   if (errorCode) {
     const description = params.get('error_description');
+    if (/invalid_client|unauthorized_client/i.test(errorCode)) {
+      throw new UserError(
+        [
+          `Google отклонил OAuth-клиент (${errorCode}${description ? `: ${description}` : ''}).`,
+          'Проверьте, что скопирован Client ID от OAuth-клиента типа «Web application»',
+          `и что в нём добавлен redirect URI ${redirectUri}.`,
+          'Клиент и включённые API должны быть в одном проекте Google Cloud.',
+        ].join('\n'),
+        'bad-client',
+      );
+    }
     throw new UserError(
       `Google отказал в доступе (${errorCode}${description ? `: ${description}` : ''}). ` +
         `Проверьте redirect URI ${redirectUri} в настройках OAuth-клиента и список Test users.`,
@@ -262,40 +225,25 @@ async function webFlowGetToken(clientId, interactive) {
 export async function getAccessToken(options = {}) {
   const interactive = Boolean(options?.interactive);
   const settings = await store.getSettings();
-  const mode = settings.oauth?.mode || 'auto';
   const webClientId = settings.oauth?.webClientId || '';
+  const signedOut = Boolean(settings.oauth?.signedOut);
 
-  if (mode === 'web') {
-    if (!webClientId) {
-      throw new UserError(
-        [
-          'Выбран вход через клиент «Web application», но его client_id не указан.',
-          'Настройки → «Диагностика подключения к Google» → впишите client_id и сохраните.',
-        ].join('\n'),
-        'no-client',
-      );
+  if (!isValidClientId(webClientId)) {
+    throw new UserError(clientInstructions(), 'no-client');
+  }
+
+  if (interactive) {
+    if (signedOut) {
+      await store.saveSettings({ ...settings, oauth: { webClientId, signedOut: false } });
     }
-    const cached = await readCachedWebToken();
-    if (cached) return cached;
-    return webFlowGetToken(webClientId, interactive);
+  } else if (signedOut) {
+    throw new UserError('Аккаунт Google не подключён. Настройки → «Подключить Google».', 'auth');
   }
 
-  let chromeError = null;
-  if (isManifestClientConfigured()) {
-    try {
-      return await chromeGetToken(interactive);
-    } catch (error) {
-      chromeError = mapChromeTokenError(error);
-    }
-  }
+  const cached = await readCachedWebToken();
+  if (cached) return cached;
 
-  if (mode === 'auto' && webClientId) {
-    const cached = await readCachedWebToken();
-    if (cached) return cached;
-    return webFlowGetToken(webClientId, interactive);
-  }
-
-  throw chromeError || new UserError(manifestInstructions(), 'no-client');
+  return webFlowGetToken(webClientId, interactive);
 }
 
 /**
@@ -304,10 +252,6 @@ export async function getAccessToken(options = {}) {
  */
 export async function hasAccess() {
   try {
-    const settings = await store.getSettings();
-    if (settings.oauth?.mode === 'web') {
-      return Boolean(await readCachedWebToken());
-    }
     await getAccessToken({ interactive: false });
     return true;
   } catch {
@@ -316,38 +260,27 @@ export async function hasAccess() {
 }
 
 /**
- * Сбрасывает кеш токена: и chrome.identity, и токен веб-входа.
- * @param {string} [token]
+ * Сбрасывает кеш токена. token принимается для совместимости с вызовами.
+ * @param {string} [_token]
  * @returns {Promise<void>}
  */
-export async function invalidateToken(token) {
+export async function invalidateToken(_token) {
   await clearCachedWebToken();
-  try {
-    if (token) await chrome.identity.removeCachedAuthToken({ token });
-  } catch {
-    /* токена и так нет */
-  }
 }
 
 /**
- * Полный выход: отзывает кешированные токены Google.
+ * Полный выход: расширение «забывает» аккаунт до следующего «Подключить Google».
  * @returns {Promise<void>}
  */
 export async function signOutAll() {
+  const settings = await store.getSettings();
+  await store.saveSettings({ ...settings, oauth: { ...settings.oauth, signedOut: true } });
   await clearCachedWebToken();
   try {
-    if (typeof chrome.identity.clearAllCachedAuthTokens === 'function') {
+    if (typeof chrome.identity?.clearAllCachedAuthTokens === 'function') {
       await chrome.identity.clearAllCachedAuthTokens();
-      return;
     }
   } catch {
-    /* пробуем отозвать конкретный токен ниже */
-  }
-  try {
-    const token = await chromeGetToken(false);
-    await chrome.identity.removeCachedAuthToken({ token });
-  } catch {
-    /* токена и так нет — ничего страшного */
+    /* нечего отзывать */
   }
 }
-

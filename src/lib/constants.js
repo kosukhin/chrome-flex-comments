@@ -13,12 +13,6 @@ export const STORAGE_KEYS = {
   authToken: 'cfc_auth_token',
 };
 
-/** Режимы входа в Google. */
-export const AUTH_MODES = ['auto', 'chrome', 'web'];
-
-/** Заглушка client_id в manifest.json (до настройки OAuth-клиента). */
-export const CLIENT_ID_PLACEHOLDER = 'YOUR_CLIENT_ID';
-
 /** Имя листа внутри Google Таблицы, которым управляет расширение. */
 export const SHEET_TAB_NAME = 'Comments';
 
@@ -36,7 +30,8 @@ export const MENU_IDS = {
 };
 
 /**
- * Области доступа OAuth. Должны совпадать с manifest.json -> oauth2.scopes.
+ * Области доступа OAuth для Web-клиента. Единый источник правды: передаются в
+ * URL авторизации launchWebAuthFlow (манифест OAuth-клиент больше не содержит).
  * spreadsheets — чтение и запись значений таблиц;
  * drive.metadata.readonly — поиск таблиц на Google Диске.
  */

@@ -230,20 +230,23 @@ const handlers = {
       google.checkAuthorization(),
       getProfileEmail(),
     ]);
+    const [clientConfigured, auth] = await Promise.all([
+      google.isClientConfigured(),
+      google.getAuthDiagnostics(),
+    ]);
     return {
       settings,
       comments,
       sync,
       authorized,
       email,
-      clientConfigured: google.isClientConfigured(),
-      auth: google.getAuthDiagnostics(),
+      clientConfigured,
+      auth,
       oauth: settings.oauth,
     };
   },
 
   'cfc:set-oauth-settings': async (message) => {
-    const mode = ['auto', 'chrome', 'web'].includes(message?.mode) ? message.mode : 'auto';
     const webClientId = String(message?.webClientId || '').trim();
     if (webClientId && !/\.apps\.googleusercontent\.com$/.test(webClientId)) {
       throw new UserError(
@@ -252,7 +255,7 @@ const handlers = {
       );
     }
     const settings = await store.getSettings();
-    await store.saveSettings({ ...settings, oauth: { mode, webClientId } });
+    await store.saveSettings({ ...settings, oauth: { webClientId, signedOut: false } });
     await auth.clearCachedWebToken();
     return { settings: await store.getSettings() };
   },
@@ -313,7 +316,8 @@ const handlers = {
   },
 
   'cfc:clear-spreadsheet': async () => {
-    await store.saveSettings({ spreadsheet: null });
+    const settings = await store.getSettings();
+    await store.saveSettings({ ...settings, spreadsheet: null });
     await store.saveComments([]);
     await store.saveSyncState({ at: null, error: null });
     return {};

@@ -38,11 +38,11 @@ const STATE = {
   clientConfigured: true,
   auth: {
     extensionId: 'test-extension-id',
-    manifestClientId: 'test-client.apps.googleusercontent.com',
-    manifestClientConfigured: true,
     redirectUri: 'https://test-extension-id.chromiumapp.org/',
+    webClientId: 'web-client.apps.googleusercontent.com',
+    clientConfigured: true,
   },
-  oauth: { mode: 'auto', webClientId: '' },
+  oauth: { webClientId: 'web-client.apps.googleusercontent.com', signedOut: false },
 };
 
 /**
@@ -148,7 +148,7 @@ test('страница настроек показывает предупреж�
       authorized: false,
       email: '',
       clientConfigured: false,
-      settings: { spreadsheet: null },
+      settings: { spreadsheet: null, oauth: { webClientId: '' } },
       comments: [],
     },
   });
@@ -156,7 +156,10 @@ test('страница настроек показывает предупреж�
 
   assert.equal(doc.getElementById('client-warning').hidden, false);
   assert.equal(doc.getElementById('auth-text').textContent, 'Не настроено');
-  assert.equal(doc.getElementById('extension-id').textContent, 'test-extension-id');
+  assert.equal(
+    doc.getElementById('redirect-uri-warning').textContent,
+    'https://test-extension-id.chromiumapp.org/',
+  );
   assert.match(doc.getElementById('sheet-summary').textContent, /Таблица не выбрана/);
   assert.equal(doc.getElementById('comments-empty').hidden, false);
 });
@@ -232,22 +235,20 @@ test('страница настроек показывает диагности�
   assert.equal(doc.getElementById('diag-extension-id').textContent, 'test-extension-id');
   assert.equal(
     doc.getElementById('diag-client-id').textContent,
-    'test-client.apps.googleusercontent.com',
+    'web-client.apps.googleusercontent.com',
   );
   assert.equal(
     doc.getElementById('diag-redirect').textContent,
     'https://test-extension-id.chromiumapp.org/',
   );
   assert.equal(doc.getElementById('diag-redirect-2').textContent, 'https://test-extension-id.chromiumapp.org/');
-  assert.equal(doc.getElementById('oauth-mode').value, 'auto');
 });
 
-test('страница настроек сохраняет режим входа и Web client_id', async () => {
+test('страница настроек сохраняет Web client_id', async () => {
   const { doc, window, sent } = loadPage('src/options/options.html', 'src/options/options.js');
   await wait();
 
-  doc.getElementById('oauth-mode').value = 'web';
-  doc.getElementById('web-client-id').value = 'web-client.apps.googleusercontent.com';
+  doc.getElementById('web-client-id').value = 'new-client.apps.googleusercontent.com';
   doc
     .querySelector('[data-action="save-oauth"]')
     .dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
@@ -256,8 +257,7 @@ test('страница настроек сохраняет режим входа
 
   const message = sent.find((item) => item.type === 'cfc:set-oauth-settings');
   assert.ok(message, 'должно уйти сообщение cfc:set-oauth-settings');
-  assert.equal(message.mode, 'web');
-  assert.equal(message.webClientId, 'web-client.apps.googleusercontent.com');
+  assert.equal(message.webClientId, 'new-client.apps.googleusercontent.com');
 });
 
 test('«Проверить доступ» показывает инструкцию при bad client id', async () => {

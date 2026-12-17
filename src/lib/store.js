@@ -3,10 +3,10 @@
  * синхронизации.
  */
 
-import { AUTH_MODES, STORAGE_KEYS } from './constants.js';
+import { STORAGE_KEYS } from './constants.js';
 
 /**
- * @returns {Promise<{spreadsheet: {id: string, title: string, url: string}|null, oauth: {mode: string, webClientId: string}}>}
+ * @returns {Promise<{spreadsheet: {id: string, title: string, url: string}|null, oauth: {webClientId: string, signedOut: boolean}}>}
  */
 export async function getSettings() {
   const data = await chrome.storage.local.get(STORAGE_KEYS.settings);
@@ -15,14 +15,14 @@ export async function getSettings() {
   return {
     spreadsheet: stored?.spreadsheet?.id ? stored.spreadsheet : null,
     oauth: {
-      mode: AUTH_MODES.includes(oauth.mode) ? oauth.mode : 'auto',
       webClientId: typeof oauth.webClientId === 'string' ? oauth.webClientId : '',
+      signedOut: Boolean(oauth.signedOut),
     },
   };
 }
 
 /**
- * @param {{spreadsheet?: {id: string, title: string, url: string}|null, oauth?: {mode?: string, webClientId?: string}}} settings
+ * @param {{spreadsheet?: {id: string, title: string, url: string}|null, oauth?: {webClientId?: string, signedOut?: boolean}}} settings
  * @returns {Promise<void>}
  */
 export async function saveSettings(settings) {
@@ -31,8 +31,8 @@ export async function saveSettings(settings) {
     [STORAGE_KEYS.settings]: {
       spreadsheet: settings?.spreadsheet?.id ? settings.spreadsheet : null,
       oauth: {
-        mode: AUTH_MODES.includes(oauth.mode) ? oauth.mode : 'auto',
         webClientId: String(oauth.webClientId || '').trim(),
+        signedOut: Boolean(oauth.signedOut),
       },
     },
   });

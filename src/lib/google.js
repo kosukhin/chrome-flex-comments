@@ -17,11 +17,11 @@ import * as auth from './auth.js';
 /* ------------------------------------------------------------------ */
 
 /**
- * Проверяет, что в manifest.json указан настоящий OAuth client id.
- * @returns {boolean}
+ * Проверяет, что в настройках указан client_id OAuth-клиента «Web application».
+ * @returns {Promise<boolean>}
  */
 export function isClientConfigured() {
-  return auth.isManifestClientConfigured();
+  return auth.isClientConfigured();
 }
 
 /**
@@ -50,7 +50,7 @@ export function signOut() {
 
 /**
  * Диагностика для страницы настроек.
- * @returns {object}
+ * @returns {Promise<object>}
  */
 export function getAuthDiagnostics() {
   return auth.getAuthDiagnostics();

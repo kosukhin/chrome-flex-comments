@@ -5,7 +5,6 @@
 
 const refs = {
   clientWarning: document.getElementById('client-warning'),
-  extensionId: document.getElementById('extension-id'),
   authStatus: document.getElementById('auth-status'),
   authText: document.getElementById('auth-text'),
   authEmail: document.getElementById('auth-email'),
@@ -24,19 +23,19 @@ const refs = {
   diagClientId: document.getElementById('diag-client-id'),
   diagRedirect: document.getElementById('diag-redirect'),
   diagRedirect2: document.getElementById('diag-redirect-2'),
-  oauthMode: document.getElementById('oauth-mode'),
+  redirectUriWarning: document.getElementById('redirect-uri-warning'),
   webClientId: document.getElementById('web-client-id'),
   toast: document.getElementById('toast'),
 };
 
 const state = {
-  settings: { spreadsheet: null, oauth: { mode: 'auto', webClientId: '' } },
+  settings: { spreadsheet: null, oauth: { webClientId: '', signedOut: false } },
   comments: [],
   sync: { at: null, error: null },
   authorized: false,
   email: '',
-  clientConfigured: true,
-  auth: { extensionId: '', manifestClientId: '', redirectUri: '' },
+  clientConfigured: false,
+  auth: { extensionId: '', redirectUri: '', webClientId: '', clientConfigured: false },
   filter: '',
   busy: false,
 };
@@ -134,7 +133,9 @@ async function runTask(label, task) {
 function renderAuth() {
   const { authorized, email, clientConfigured } = state;
   refs.clientWarning.hidden = clientConfigured;
-  if (refs.extensionId) refs.extensionId.textContent = chrome.runtime.id;
+  if (refs.redirectUriWarning) {
+    refs.redirectUriWarning.textContent = state.auth.redirectUri || '—';
+  }
 
   refs.authStatus.className = 'status';
   if (!clientConfigured) {
@@ -160,20 +161,17 @@ function renderAuth() {
 function renderDiagnostics() {
   const auth = state.auth || {};
   const extensionId = auth.extensionId || chrome.runtime.id || '';
-  const clientId = auth.manifestClientId || '';
   const redirectUri = auth.redirectUri || '';
+  const oauth = state.settings.oauth || { webClientId: '' };
+  const clientId = oauth.webClientId || auth.webClientId || '';
 
   if (refs.diagExtensionId) refs.diagExtensionId.textContent = extensionId || '—';
   if (refs.diagClientId) {
-    refs.diagClientId.textContent = clientId || 'не указан (заглушка)';
+    refs.diagClientId.textContent = clientId || 'не указан';
   }
   if (refs.diagRedirect) refs.diagRedirect.textContent = redirectUri || '—';
   if (refs.diagRedirect2) refs.diagRedirect2.textContent = redirectUri || '—';
 
-  const oauth = state.settings.oauth || { mode: 'auto', webClientId: '' };
-  if (refs.oauthMode && document.activeElement !== refs.oauthMode) {
-    refs.oauthMode.value = oauth.mode || 'auto';
-  }
   if (refs.webClientId && document.activeElement !== refs.webClientId) {
     refs.webClientId.value = oauth.webClientId || '';
   }
@@ -338,7 +336,7 @@ async function loadState(options = {}) {
   }
   state.settings = response.settings || {
     spreadsheet: null,
-    oauth: { mode: 'auto', webClientId: '' },
+    oauth: { webClientId: '', signedOut: false },
   };
   state.comments = Array.isArray(response.comments) ? response.comments : [];
   state.sync = response.sync || { at: null, error: null };
@@ -347,8 +345,9 @@ async function loadState(options = {}) {
   state.clientConfigured = Boolean(response.clientConfigured);
   state.auth = response.auth || {
     extensionId: chrome.runtime.id,
-    manifestClientId: '',
     redirectUri: '',
+    webClientId: '',
+    clientConfigured: false,
   };
 
   renderAuth();
@@ -554,14 +553,13 @@ async function checkAuth() {
 }
 
 async function saveOauthSettings() {
-  const mode = refs.oauthMode ? refs.oauthMode.value : 'auto';
   const webClientId = refs.webClientId ? refs.webClientId.value.trim() : '';
   await runTask('save-oauth', async () => {
-    const response = await send({ type: 'cfc:set-oauth-settings', mode, webClientId });
+    const response = await send({ type: 'cfc:set-oauth-settings', webClientId });
     if (!response.ok) throw new Error(response.error || 'Не удалось сохранить настройки входа.');
     if (response.settings) state.settings = response.settings;
     renderDiagnostics();
-    showToast('Настройки входа сохранены.', 'success');
+    showToast('Client ID сохранён.', 'success');
   });
 }
 

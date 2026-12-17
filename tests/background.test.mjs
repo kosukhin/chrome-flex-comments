@@ -44,9 +44,6 @@ globalThis.chrome = {
   runtime: {
     lastError: undefined,
     id: 'test-extension-id',
-    getManifest: () => ({
-      oauth2: { client_id: 'test-client.apps.googleusercontent.com', scopes: [] },
-    }),
     onInstalled: { addListener: (fn) => installedListeners.push(fn) },
     onStartup: { addListener: () => {} },
     onMessage: { addListener: (fn) => messageListeners.push(fn) },
@@ -56,15 +53,11 @@ globalThis.chrome = {
     getURL: (relativePath) => `chrome-extension://test-extension-id/${relativePath}`,
   },
   identity: {
-    getAuthToken: (options, callback) => {
-      setTimeout(() => callback('fake-token'), 0);
-    },
     getRedirectURL: () => 'https://test-extension-id.chromiumapp.org/',
     removeCachedAuthToken: async () => {},
     clearAllCachedAuthTokens: async () => {},
-    launchWebAuthFlow: async () => {
-      throw new Error('launchWebAuthFlow не используется в этих тестах');
-    },
+    launchWebAuthFlow: async () =>
+      'https://test-extension-id.chromiumapp.org/#access_token=fake-web-token&expires_in=3600',
     getProfileUserInfo: (options, callback) => callback({ email: 'user@example.com' }),
   },
   storage: {
@@ -237,6 +230,26 @@ function call(message) {
 /* Сценарии                                                            */
 /* ------------------------------------------------------------------ */
 
+test('cfc:set-oauth-settings сохраняет Web client_id и проверяет формат', async () => {
+  const bad = await call({ type: 'cfc:set-oauth-settings', webClientId: 'не-client-id' });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.code, 'bad-input');
+
+  const saved = await call({
+    type: 'cfc:set-oauth-settings',
+    webClientId: 'web-client.apps.googleusercontent.com',
+  });
+  assert.equal(saved.ok, true);
+  assert.deepEqual(saved.settings.oauth, {
+    webClientId: 'web-client.apps.googleusercontent.com',
+    signedOut: false,
+  });
+  assert.equal(
+    storage.get('cfc_settings').oauth.webClientId,
+    'web-client.apps.googleusercontent.com',
+  );
+});
+
 test('get-state: расширение стартует без выбранной таблицы', async () => {
   const result = await call({ type: 'cfc:get-state' });
 
@@ -249,17 +262,11 @@ test('get-state: расширение стартует без выбранной
 });
 
 test('get-state сообщает о ненастроенном OAuth-клиенте', async () => {
-  const original = chrome.runtime.getManifest;
-  chrome.runtime.getManifest = () => ({
-    oauth2: { client_id: 'YOUR_CLIENT_ID.apps.googleusercontent.com', scopes: [] },
-  });
-  try {
-    const result = await call({ type: 'cfc:get-state' });
-    assert.equal(result.clientConfigured, false);
-    assert.equal(result.authorized, false);
-  } finally {
-    chrome.runtime.getManifest = original;
-  }
+  await call({ type: 'cfc:set-oauth-settings', webClientId: '' });
+  const result = await call({ type: 'cfc:get-state' });
+  assert.equal(result.clientConfigured, false);
+  assert.equal(result.authorized, false);
+  await call({ type: 'cfc:set-oauth-settings', webClientId: 'web-client.apps.googleusercontent.com' });
 });
 
 test('list-spreadsheets возвращает таблицы с Google Диска', async () => {
@@ -472,33 +479,21 @@ test('get-state отдаёт данные диагностики Google', async 
   assert.equal(result.ok, true);
   assert.equal(result.auth.extensionId, 'test-extension-id');
   assert.match(result.auth.redirectUri, /chromiumapp\.org/);
-  assert.equal(typeof result.auth.manifestClientConfigured, 'boolean');
+  assert.equal(result.auth.webClientId, 'web-client.apps.googleusercontent.com');
+  assert.equal(typeof result.auth.clientConfigured, 'boolean');
   assert.ok(result.oauth, 'ожидается блок настроек входа');
 });
 
-test('cfc:set-oauth-settings сохраняет режим и проверяет client_id', async () => {
-  const bad = await call({
-    type: 'cfc:set-oauth-settings',
-    mode: 'web',
-    webClientId: 'не-client-id',
-  });
-  assert.equal(bad.ok, false);
-  assert.equal(bad.code, 'bad-input');
-
+test('cfc:set-oauth-settings сохраняет client_id и отражает его в состоянии', async () => {
   const saved = await call({
     type: 'cfc:set-oauth-settings',
-    mode: 'auto',
     webClientId: 'web-client.apps.googleusercontent.com',
   });
   assert.equal(saved.ok, true);
   assert.deepEqual(saved.settings.oauth, {
-    mode: 'auto',
     webClientId: 'web-client.apps.googleusercontent.com',
+    signedOut: false,
   });
-  assert.equal(
-    storage.get('cfc_settings').oauth.webClientId,
-    'web-client.apps.googleusercontent.com',
-  );
 
   const state = await call({ type: 'cfc:get-state' });
   assert.equal(state.oauth.webClientId, 'web-client.apps.googleusercontent.com');
@@ -563,36 +558,22 @@ test('cfc:auth-check сообщает, какой API не включён в п�
   }
 });
 
-test('cfc:auth-check возвращает инструкцию при ошибке «bad client id»', async () => {
-  const originalToken = chrome.identity.getAuthToken;
-  const originalManifest = chrome.runtime.getManifest;
-
-  chrome.runtime.getManifest = () => ({
-    oauth2: { client_id: 'bad-client.apps.googleusercontent.com', scopes: [] },
-  });
-  chrome.identity.getAuthToken = (options, callback) => {
-    setTimeout(() => {
-      chrome.runtime.lastError = {
-        message: "OAuth2 request failed: Service responded with error: 'bad client id: {0}'",
-      };
-      callback(undefined);
-      chrome.runtime.lastError = undefined;
-    }, 0);
-  };
+test('cfc:auth-check объясняет неверный OAuth-клиент', async () => {
+  const original = chrome.identity.launchWebAuthFlow;
+  await call({ type: 'cfc:auth-logout' });
+  chrome.identity.launchWebAuthFlow = async () =>
+    'https://test-extension-id.chromiumapp.org/#error=invalid_client';
 
   try {
-    await call({ type: 'cfc:set-oauth-settings', mode: 'chrome', webClientId: '' });
     const result = await call({ type: 'cfc:auth-check' });
 
     assert.equal(result.ok, false);
     assert.equal(result.code, 'bad-client');
-    assert.match(result.error, /Chrome Extension/);
-    assert.match(result.error, /Test users/);
-    assert.match(result.error, /test-extension-id/);
+    assert.match(result.error, /Web application/);
+    assert.match(result.error, /redirect URI/);
   } finally {
-    chrome.identity.getAuthToken = originalToken;
-    chrome.runtime.getManifest = originalManifest;
-    await call({ type: 'cfc:set-oauth-settings', mode: 'auto', webClientId: '' });
+    chrome.identity.launchWebAuthFlow = original;
+    await call({ type: 'cfc:set-oauth-settings', webClientId: 'web-client.apps.googleusercontent.com' });
   }
 });
 

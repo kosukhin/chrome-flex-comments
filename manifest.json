@@ -43,12 +43,5 @@
       "all_frames": true,
       "match_about_blank": true
     }
-  ],
-  "oauth2": {
-    "client_id": "YOUR_CLIENT_ID.apps.googleusercontent.com",
-    "scopes": [
-      "https://www.googleapis.com/auth/spreadsheets",
-      "https://www.googleapis.com/auth/drive.metadata.readonly"
-    ]
-  }
+  ]
 }
