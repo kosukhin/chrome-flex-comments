@@ -38,12 +38,12 @@ test('фраза совпадает при любых пробелах и пер
   assert.equal(text.slice(matches[0].start, matches[0].end), 'новый\n   комментарий');
 });
 
-test('не подсвечивает вхождение внутри другого слова', () => {
+test('подсвечивает часть слова внутри другого слова', () => {
   const matcher = createMatcher([{ id: 'c1', text: 'кот' }]);
   const text = 'кот и котлета, а ещё кот.';
   const matches = matcher.findMatches(text);
 
-  assert.deepEqual(slices(text, matches), ['кот', 'кот']);
+  assert.deepEqual(slices(text, matches), ['кот', 'кот', 'кот']);
 });
 
 test('экранирует спецсимволы регулярного выражения', () => {
@@ -112,12 +112,21 @@ test('mergeIntervals склеивает касающиеся и вложенны
   );
 });
 
-test('buildPattern содержит проверку границ слова', () => {
-  const pattern = buildPattern('слово');
-  assert.match(pattern, /^\(\?<!\[\\p\{L\}/);
+test('buildPattern ищет подстроку без проверки границ слова', () => {
+  assert.equal(buildPattern('слово'), '(?:слово)');
 
   const matcher = createMatcher([{ id: 'c1', text: 'слово' }]);
   assert.equal(matcher.findMatches('слово').length, 1);
-  assert.equal(matcher.findMatches('словосочетание').length, 0);
+  assert.equal(matcher.findMatches('словосочетание').length, 1);
   assert.equal(matcher.findMatches('полу-слово').length, 1);
+});
+
+
+test('находит часть слова: convict внутри convicts и convicted', () => {
+  const matcher = createMatcher([{ id: 'c1', text: 'convict' }]);
+  const text = 'He convicts the innocent and convicts the convicted.';
+  const matches = matcher.findMatches(text);
+
+  assert.deepEqual(slices(text, matches), ['convict', 'convict', 'convict']);
+  assert.equal(text.slice(matches[0].start, matches[0].end), 'convict');
 });
