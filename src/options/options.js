@@ -5,6 +5,7 @@
 
 const refs = {
   clientWarning: document.getElementById('client-warning'),
+  extensionIdWarning: document.getElementById('extension-id-warning'),
   authStatus: document.getElementById('auth-status'),
   authText: document.getElementById('auth-text'),
   authEmail: document.getElementById('auth-email'),
@@ -21,6 +22,7 @@ const refs = {
   diagResult: document.getElementById('diag-result'),
   diagExtensionId: document.getElementById('diag-extension-id'),
   diagClientId: document.getElementById('diag-client-id'),
+  diagWebClientId: document.getElementById('diag-web-client-id'),
   diagRedirect: document.getElementById('diag-redirect'),
   diagRedirect2: document.getElementById('diag-redirect-2'),
   redirectUriWarning: document.getElementById('redirect-uri-warning'),
@@ -35,7 +37,14 @@ const state = {
   authorized: false,
   email: '',
   clientConfigured: false,
-  auth: { extensionId: '', redirectUri: '', webClientId: '', clientConfigured: false },
+  auth: {
+    extensionId: '',
+    redirectUri: '',
+    manifestClientId: '',
+    manifestClientConfigured: false,
+    webClientId: '',
+    clientConfigured: false,
+  },
   filter: '',
   busy: false,
 };
@@ -136,6 +145,9 @@ function renderAuth() {
   if (refs.redirectUriWarning) {
     refs.redirectUriWarning.textContent = state.auth.redirectUri || '—';
   }
+  if (refs.extensionIdWarning) {
+    refs.extensionIdWarning.textContent = state.auth.extensionId || chrome.runtime.id || '—';
+  }
 
   refs.authStatus.className = 'status';
   if (!clientConfigured) {
@@ -163,11 +175,15 @@ function renderDiagnostics() {
   const extensionId = auth.extensionId || chrome.runtime.id || '';
   const redirectUri = auth.redirectUri || '';
   const oauth = state.settings.oauth || { webClientId: '' };
-  const clientId = oauth.webClientId || auth.webClientId || '';
+  const manifestClientId = auth.manifestClientId || '';
+  const webClientId = oauth.webClientId || auth.webClientId || '';
 
   if (refs.diagExtensionId) refs.diagExtensionId.textContent = extensionId || '—';
   if (refs.diagClientId) {
-    refs.diagClientId.textContent = clientId || 'не указан';
+    refs.diagClientId.textContent = manifestClientId || 'не задан (заглушка)';
+  }
+  if (refs.diagWebClientId) {
+    refs.diagWebClientId.textContent = webClientId || 'не указан';
   }
   if (refs.diagRedirect) refs.diagRedirect.textContent = redirectUri || '—';
   if (refs.diagRedirect2) refs.diagRedirect2.textContent = redirectUri || '—';
@@ -346,6 +362,8 @@ async function loadState(options = {}) {
   state.auth = response.auth || {
     extensionId: chrome.runtime.id,
     redirectUri: '',
+    manifestClientId: '',
+    manifestClientConfigured: false,
     webClientId: '',
     clientConfigured: false,
   };
@@ -571,6 +589,8 @@ const actions = {
   'copy-extension-id': () =>
     copyText(refs.diagExtensionId?.textContent?.trim() || '', 'ID расширения'),
   'copy-client-id': () => copyText(refs.diagClientId?.textContent?.trim() || '', 'client_id'),
+  'copy-web-client-id': () =>
+    copyText(refs.diagWebClientId?.textContent?.trim() || '', 'client_id Web-клиента'),
   'copy-redirect': () => copyText(refs.diagRedirect?.textContent?.trim() || '', 'redirect URI'),
   sync: () => syncNow(),
   'create-sheet': () => createSpreadsheet(),

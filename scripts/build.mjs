@@ -7,8 +7,11 @@
  *   flex-comments-<version>-install.sh    самораспаковывающийся установщик (Linux/macOS)
  *   SHA256SUMS                            контрольные суммы
  *
- * OAuth-клиент (тип «Web application») настраивается в самих настройках
- * расширения — client_id в манифест не запекается.
+ * Client ID Chrome Extension-клиента можно «запечь» в сборку, чтобы вход не
+ * сбрасывался каждый час:
+ *   CFC_CLIENT_ID=xxxx.apps.googleusercontent.com npm run build
+ * Если не задан — останется заглушка, работать можно через Web-клиент,
+ * настраиваемый в самом расширении.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -20,6 +23,7 @@ import { extensionIdFromKey } from './extension-id.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const RUNTIME_ENTRIES = ['manifest.json', 'icons', 'src'];
+const CLIENT_ID_PLACEHOLDER = 'YOUR_CLIENT_ID';
 
 const log = (message) => console.log(`→ ${message}`);
 
@@ -51,6 +55,14 @@ const manifest = JSON.parse(await fs.readFile(path.join(ROOT, 'manifest.json'), 
 const version = manifest.version;
 const extensionId = extensionIdFromKey(manifest.key);
 const redirectUri = `https://${extensionId}.chromiumapp.org/`;
+const clientId = String(process.env.CFC_CLIENT_ID || '').trim();
+
+if (clientId && !/\.apps\.googleusercontent\.com$/.test(clientId)) {
+  console.error(
+    'CFC_CLIENT_ID должен оканчиваться на .apps.googleusercontent.com — сборка остановлена.',
+  );
+  process.exit(1);
+}
 
 const distDir = path.join(ROOT, 'dist');
 const stageDir = path.join(distDir, `flex-comments-${version}`);
@@ -67,11 +79,21 @@ for (const entry of RUNTIME_ENTRIES) {
   await fs.cp(path.join(ROOT, entry), path.join(stageDir, entry), { recursive: true });
 }
 
+// Запекаем client_id Chrome Extension-клиента, если он передан.
+const stagedManifest = { ...manifest, oauth2: { ...manifest.oauth2 } };
+if (clientId) {
+  stagedManifest.oauth2.client_id = clientId;
+  log(`OAuth client_id вписан в сборку: ${clientId}`);
+}
 await fs.writeFile(
   path.join(stageDir, 'manifest.json'),
-  `${JSON.stringify(manifest, null, 2)}\n`,
+  `${JSON.stringify(stagedManifest, null, 2)}\n`,
   'utf8',
 );
+
+const stagedClientId = String(stagedManifest.oauth2?.client_id || '');
+const clientConfigured =
+  Boolean(stagedClientId) && !stagedClientId.includes(CLIENT_ID_PLACEHOLDER);
 
 const installText = [
   `Flex Comments ${version}`,
@@ -82,9 +104,15 @@ const installText = [
   '2. Откройте chrome://extensions и включите «Режим разработчика».',
   '3. Нажмите «Загрузить распакованное расширение» и выберите папку с manifest.json.',
   `4. ID расширения: ${extensionId}`,
-  '5. Создайте OAuth-клиент типа «Web application» в Google Cloud Console,',
-  `   добавьте redirect URI ${redirectUri}`,
-  '   и впишите его Client ID в Настройках → «Диагностика подключения к Google».',
+  clientConfigured
+    ? `5. OAuth client_id (Chrome Extension) уже вписан: ${stagedClientId}`
+    : [
+        '5. OAuth-клиент не задан. Вариант A (рекомендуется, без разлогина каждый час):',
+        `   создайте клиент типа «Chrome Extension» (Item ID ${extensionId}),`,
+        '   впишите его Client ID в manifest.json -> oauth2.client_id и нажмите «Обновить».',
+        '   Вариант B: клиент «Web application» с redirect URI',
+        `   ${redirectUri} — Client ID впишите в Настройках → «Диагностика».`,
+      ].join('\n'),
   '6. «Подключить Google» → «Выбрать таблицу».',
   '',
   'Как пользоваться: выделите текст на странице → правая кнопка → «Добавить комментарий».',
@@ -111,10 +139,13 @@ log(`ZIP готов: ${path.relative(ROOT, zipPath)} (${sha256.slice(0, 16)}…)
  * @returns {string}
  */
 function buildInstallerScript() {
-  const clientNote = [
-    'OAuth-клиент (тип «Web application») настраивается в самих настройках расширения.',
-    `  Redirect URI: ${redirectUri}`,
-  ].join('\n');
+  const clientNote = clientConfigured
+    ? `OAuth client_id (Chrome Extension): ${stagedClientId}`
+    : [
+        'OAuth-клиент не задан. Проще всего — клиент «Chrome Extension»:',
+        `  Item ID ${extensionId}, Client ID в manifest.json -> oauth2.client_id.`,
+        `  Резервный вариант (Web application), redirect URI: ${redirectUri}`,
+      ].join('\n');
 
   return `#!/usr/bin/env bash
 # Flex Comments ${version} — самораспаковывающийся установщик расширения.
@@ -235,8 +266,12 @@ console.log(
 console.log('  SHA256SUMS                          контрольные суммы');
 console.log('');
 console.log(`ID расширения: ${extensionId}`);
-console.log(`Redirect URI OAuth-клиента: ${redirectUri}`);
-console.log('Client ID задаётся в настройках расширения (Диагностика подключения к Google).');
+console.log(
+  clientConfigured
+    ? `OAuth client_id (Chrome Extension): ${stagedClientId}`
+    : 'OAuth client_id не задан (впишите в manifest.json или настройте Web-клиент в расширении).',
+);
+console.log(`Redirect URI для Web-клиента: ${redirectUri}`);
 console.log('');
 console.log('Проверить релиз в Chrome:');
 console.log(`  npm run smoke -- --extension=dist/flex-comments-${version}`);

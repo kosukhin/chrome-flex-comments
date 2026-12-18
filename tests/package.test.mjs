@@ -47,14 +47,9 @@ test('manifest.json содержит корректные пути и MV3-нас
   }
 });
 
-test('области доступа OAuth заданы в constants.js; манифест OAuth-клиент не содержит', () => {
+test('области доступа OAuth в манифесте и в коде совпадают', () => {
   const constants = read('src/lib/constants.js');
-  const scopes = [
-    'https://www.googleapis.com/auth/spreadsheets',
-    'https://www.googleapis.com/auth/drive.metadata.readonly',
-  ];
-  for (const scope of scopes) {
+  for (const scope of manifest.oauth2.scopes) {
     assert.ok(constants.includes(scope), `scope ${scope} не найден в constants.js`);
   }
-  assert.equal(manifest.oauth2, undefined, 'client_id больше не задаётся в manifest.json');
 });

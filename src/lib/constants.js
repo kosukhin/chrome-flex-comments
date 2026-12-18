@@ -13,6 +13,9 @@ export const STORAGE_KEYS = {
   authToken: 'cfc_auth_token',
 };
 
+/** Заглушка client_id в manifest.json (до настройки OAuth-клиента). */
+export const CLIENT_ID_PLACEHOLDER = 'YOUR_CLIENT_ID';
+
 /** Имя листа внутри Google Таблицы, которым управляет расширение. */
 export const SHEET_TAB_NAME = 'Comments';
 

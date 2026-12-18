@@ -1,6 +1,7 @@
 /**
- * Тесты доступа к Google (src/lib/auth.js): вход через Web-клиент из настроек,
- * кеш токена, тихий дозапрос, выход и диагностика.
+ * Тесты доступа к Google (src/lib/auth.js): предпочтительный вход через
+ * getAuthToken (Chrome Extension-клиент из манифеста), запасной вход через
+ * Web-клиент из настроек, кеш токена, выход и диагностика.
  */
 
 import test from 'node:test';
@@ -8,19 +9,34 @@ import assert from 'node:assert/strict';
 
 const EXTENSION_ID = 'abcdefghijklmnopabcdefghijklmnop';
 const REDIRECT_URI = `https://${EXTENSION_ID}.chromiumapp.org/`;
-const GOOD_CLIENT = 'web-client.apps.googleusercontent.com';
+const CHROME_CLIENT = 'chrome-client.apps.googleusercontent.com';
+const WEB_CLIENT = 'web-client.apps.googleusercontent.com';
+const PLACEHOLDER = 'YOUR_CLIENT_ID.apps.googleusercontent.com';
 
 const storage = new Map();
-const calls = { launch: 0, cleared: 0 };
+const calls = { getAuthToken: 0, launch: 0, removed: [], cleared: 0 };
 
+let manifestClientId = CHROME_CLIENT;
+let chromeTokenBehavior = (callback) => setTimeout(() => callback('chrome-token'), 0);
 let launchBehavior = async () => {
   throw new Error('окно Google не настроено в этом тесте');
 };
 
 globalThis.chrome = {
-  runtime: { lastError: undefined, id: EXTENSION_ID },
+  runtime: {
+    lastError: undefined,
+    id: EXTENSION_ID,
+    getManifest: () => ({ oauth2: { client_id: manifestClientId, scopes: [] } }),
+  },
   identity: {
+    getAuthToken: (options, callback) => {
+      calls.getAuthToken += 1;
+      chromeTokenBehavior(callback);
+    },
     getRedirectURL: () => REDIRECT_URI,
+    removeCachedAuthToken: async ({ token }) => {
+      calls.removed.push(token);
+    },
     clearAllCachedAuthTokens: async () => {
       calls.cleared += 1;
     },
@@ -45,18 +61,34 @@ globalThis.chrome = {
 const auth = await import('../src/lib/auth.js');
 
 /**
- * @param {{webClientId?: string, signedOut?: boolean}} [oauth]
+ * @param {{manifestClientId?: string, oauth?: {webClientId?: string, signedOut?: boolean}}} [options]
  */
-function setup(oauth) {
+function setup(options = {}) {
   storage.clear();
+  calls.getAuthToken = 0;
   calls.launch = 0;
+  calls.removed = [];
   calls.cleared = 0;
+  manifestClientId = options.manifestClientId ?? CHROME_CLIENT;
+  chromeTokenBehavior = (callback) => setTimeout(() => callback('chrome-token'), 0);
   launchBehavior = async () => {
     throw new Error('окно Google не настроено в этом тесте');
   };
-  if (oauth !== undefined) {
-    storage.set('cfc_settings', { spreadsheet: null, oauth });
+  if (options.oauth) {
+    storage.set('cfc_settings', { spreadsheet: null, oauth: options.oauth });
   }
+}
+
+/**
+ * @param {string} message
+ */
+function failChromeToken(message) {
+  chromeTokenBehavior = (callback) =>
+    setTimeout(() => {
+      chrome.runtime.lastError = { message };
+      callback(undefined);
+      chrome.runtime.lastError = undefined;
+    }, 0);
 }
 
 /**
@@ -66,41 +98,26 @@ function redirectWithFragment(fragment) {
   return async () => `${REDIRECT_URI}#${fragment}`;
 }
 
-test('вход через Web-клиент из настроек и кеширование токена', async () => {
-  setup({ webClientId: GOOD_CLIENT, signedOut: false });
-
-  let authUrl = '';
-  launchBehavior = async (options) => {
-    authUrl = options.url;
-    return `${REDIRECT_URI}#access_token=web-token&expires_in=3600&token_type=Bearer`;
-  };
+test('использует getAuthToken, когда задан клиент из манифеста', async () => {
+  setup();
 
   const token = await auth.getAccessToken({ interactive: true });
-  assert.equal(token, 'web-token');
 
-  const url = new URL(authUrl);
-  assert.equal(url.origin + url.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
-  assert.equal(url.searchParams.get('client_id'), GOOD_CLIENT);
-  assert.equal(url.searchParams.get('response_type'), 'token');
-  assert.equal(url.searchParams.get('redirect_uri'), REDIRECT_URI);
-  assert.match(url.searchParams.get('scope'), /spreadsheets/);
-
-  assert.equal(storage.get('cfc_auth_token').accessToken, 'web-token');
-
-  assert.equal(await auth.getAccessToken({ interactive: false }), 'web-token');
-  assert.equal(calls.launch, 1);
+  assert.equal(token, 'chrome-token');
+  assert.equal(calls.getAuthToken, 1);
+  assert.equal(calls.launch, 0);
 });
 
-test('без client_id подсказывает, как настроить OAuth', async () => {
-  setup({ webClientId: '', signedOut: false });
+test('«bad client id» без Web-клиента даёт пошаговую инструкцию', async () => {
+  setup();
+  failChromeToken("OAuth2 request failed: Service responded with error: 'bad client id: {0}'");
 
   await assert.rejects(
     () => auth.getAccessToken({ interactive: true }),
     (error) => {
       assert.equal(error.name, 'UserError');
-      assert.equal(error.code, 'no-client');
-      assert.match(error.message, /OAuth-клиент Google не настроен/);
-      assert.match(error.message, /Web application/);
+      assert.equal(error.code, 'bad-client');
+      assert.match(error.message, /Chrome Extension/);
       assert.match(error.message, new RegExp(EXTENSION_ID));
       return true;
     },
@@ -108,63 +125,56 @@ test('без client_id подсказывает, как настроить OAuth
   assert.equal(calls.launch, 0);
 });
 
-test('некорректный client_id отклоняется до открытия окна', async () => {
-  setup({ webClientId: 'not-a-client-id', signedOut: false });
+test('при ошибке Chrome и настроенном Web-клиенте уходит в окно Google', async () => {
+  setup({ oauth: { webClientId: WEB_CLIENT, signedOut: false } });
+  failChromeToken('bad client id');
+  launchBehavior = async () => `${REDIRECT_URI}#access_token=web-token&expires_in=3600`;
 
-  await assert.rejects(
-    () => auth.getAccessToken({ interactive: true }),
-    (error) => error.code === 'no-client',
-  );
-  assert.equal(calls.launch, 0);
+  const token = await auth.getAccessToken({ interactive: true });
+
+  assert.equal(token, 'web-token');
+  assert.equal(calls.getAuthToken, 1);
+  assert.equal(calls.launch, 1);
+  assert.equal(storage.get('cfc_auth_token').accessToken, 'web-token');
 });
 
-test('без настроек предлагает создать OAuth-клиент', async () => {
-  setup();
-
-  await assert.rejects(
-    () => auth.getAccessToken({ interactive: false }),
-    (error) => {
-      assert.equal(error.code, 'no-client');
-      assert.match(error.message, /Web application/);
-      assert.match(error.message, /redirect URIs/);
-      return true;
-    },
-  );
-});
-
-test('тихий дозапрос без ранее выданного доступа просит подключить Google', async () => {
-  setup({ webClientId: GOOD_CLIENT, signedOut: false });
-  launchBehavior = async () => {
-    throw new Error('interaction required');
+test('только Web-клиент (заглушка в манифесте) входит через launchWebAuthFlow', async () => {
+  setup({ manifestClientId: PLACEHOLDER, oauth: { webClientId: WEB_CLIENT, signedOut: false } });
+  let authUrl = '';
+  launchBehavior = async (options) => {
+    authUrl = options.url;
+    return `${REDIRECT_URI}#access_token=web-token&expires_in=3600`;
   };
 
-  await assert.rejects(
-    () => auth.getAccessToken({ interactive: false }),
-    (error) => {
-      assert.equal(error.code, 'auth');
-      assert.match(error.message, /Подключить Google/);
-      return true;
-    },
-  );
+  const token = await auth.getAccessToken({ interactive: true });
+  assert.equal(token, 'web-token');
+
+  const url = new URL(authUrl);
+  assert.equal(url.searchParams.get('client_id'), WEB_CLIENT);
+  assert.equal(url.searchParams.get('response_type'), 'token');
+  assert.equal(url.searchParams.get('redirect_uri'), REDIRECT_URI);
+  assert.equal(calls.getAuthToken, 0);
+
+  assert.equal(await auth.getAccessToken({ interactive: false }), 'web-token');
+  assert.equal(calls.launch, 1);
 });
 
-test('отказ в окне Google объясняет redirect URI и Test users', async () => {
-  setup({ webClientId: GOOD_CLIENT, signedOut: false });
-  launchBehavior = redirectWithFragment('error=redirect_uri_mismatch&error_description=Bad+Request');
+test('без клиентов в манифесте и настройках — инструкция no-client', async () => {
+  setup({ manifestClientId: PLACEHOLDER });
 
   await assert.rejects(
     () => auth.getAccessToken({ interactive: true }),
     (error) => {
-      assert.equal(error.code, 'auth');
-      assert.match(error.message, /redirect_uri_mismatch/);
-      assert.match(error.message, /chromiumapp/);
+      assert.equal(error.code, 'no-client');
+      assert.match(error.message, /Chrome Extension/);
+      assert.match(error.message, /Web application/);
       return true;
     },
   );
 });
 
-test('invalid_client превращается в инструкцию про Web-клиент', async () => {
-  setup({ webClientId: GOOD_CLIENT, signedOut: false });
+test('invalid_client из окна Google объясняет Web-клиент', async () => {
+  setup({ manifestClientId: PLACEHOLDER, oauth: { webClientId: WEB_CLIENT, signedOut: false } });
   launchBehavior = redirectWithFragment('error=invalid_client');
 
   await assert.rejects(
@@ -172,23 +182,20 @@ test('invalid_client превращается в инструкцию про Web
     (error) => {
       assert.equal(error.code, 'bad-client');
       assert.match(error.message, /Web application/);
-      assert.match(error.message, /redirect URI/);
       return true;
     },
   );
 });
 
-test('hasAccess возвращает false без подключённого аккаунта', async () => {
-  setup({ webClientId: GOOD_CLIENT, signedOut: false });
-  launchBehavior = async () => {
-    throw new Error('no interaction');
-  };
+test('hasAccess возвращает false, когда ни один способ не даёт токен', async () => {
+  setup();
+  failChromeToken('not signed in');
 
   assert.equal(await auth.hasAccess(), false);
 });
 
-test('signOutAll сбрасывает кеш и блокирует тихий вход до повторного подключения', async () => {
-  setup({ webClientId: GOOD_CLIENT, signedOut: false });
+test('signOutAll ставит флаг выхода и блокирует тихий вход', async () => {
+  setup();
   storage.set('cfc_auth_token', { accessToken: 'web-token', expiresAt: Date.now() + 600000 });
 
   await auth.signOutAll();
@@ -198,20 +205,33 @@ test('signOutAll сбрасывает кеш и блокирует тихий в
   assert.equal(calls.cleared, 1);
   assert.equal(await auth.hasAccess(), false);
 
-  launchBehavior = async () => `${REDIRECT_URI}#access_token=fresh-token&expires_in=3600`;
-  assert.equal(await auth.getAccessToken({ interactive: true }), 'fresh-token');
+  const token = await auth.getAccessToken({ interactive: true });
+  assert.equal(token, 'chrome-token');
   assert.equal(storage.get('cfc_settings').oauth.signedOut, false);
 });
 
-test('getAuthDiagnostics отдаёт ID, redirect URI, client_id и признак настройки', async () => {
-  setup({ webClientId: GOOD_CLIENT, signedOut: false });
+test('invalidateToken удаляет Chrome-токен из кеша', async () => {
+  setup();
+
+  await auth.invalidateToken('chrome-token');
+
+  assert.deepEqual(calls.removed, ['chrome-token']);
+});
+
+test('getAuthDiagnostics отдаёт оба client_id и признак настройки', async () => {
+  setup({ oauth: { webClientId: WEB_CLIENT, signedOut: false } });
 
   const diagnostics = await auth.getAuthDiagnostics();
   assert.equal(diagnostics.extensionId, EXTENSION_ID);
   assert.equal(diagnostics.redirectUri, REDIRECT_URI);
-  assert.equal(diagnostics.webClientId, GOOD_CLIENT);
+  assert.equal(diagnostics.manifestClientId, CHROME_CLIENT);
+  assert.equal(diagnostics.manifestClientConfigured, true);
+  assert.equal(diagnostics.webClientId, WEB_CLIENT);
+  assert.equal(diagnostics.webClientConfigured, true);
   assert.equal(diagnostics.clientConfigured, true);
 
-  setup({ webClientId: '', signedOut: false });
-  assert.equal((await auth.getAuthDiagnostics()).clientConfigured, false);
+  setup({ manifestClientId: PLACEHOLDER });
+  const empty = await auth.getAuthDiagnostics();
+  assert.equal(empty.manifestClientConfigured, false);
+  assert.equal(empty.clientConfigured, false);
 });

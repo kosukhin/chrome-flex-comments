@@ -38,7 +38,7 @@ test('фраза совпадает при любых пробелах и пер
   assert.equal(text.slice(matches[0].start, matches[0].end), 'новый\n   комментарий');
 });
 
-test('подсвечивает часть слова внутри другого слова', () => {
+test('подсвечивает вхождение с начала слова (кот в «котлете»)', () => {
   const matcher = createMatcher([{ id: 'c1', text: 'кот' }]);
   const text = 'кот и котлета, а ещё кот.';
   const matches = matcher.findMatches(text);
@@ -112,12 +112,13 @@ test('mergeIntervals склеивает касающиеся и вложенны
   );
 });
 
-test('buildPattern ищет подстроку без проверки границ слова', () => {
+test('совпадение начинается на границе слова', () => {
   assert.equal(buildPattern('слово'), '(?:слово)');
 
   const matcher = createMatcher([{ id: 'c1', text: 'слово' }]);
   assert.equal(matcher.findMatches('слово').length, 1);
   assert.equal(matcher.findMatches('словосочетание').length, 1);
+  assert.equal(matcher.findMatches('полуслово').length, 0);
   assert.equal(matcher.findMatches('полу-слово').length, 1);
 });
 
@@ -129,4 +130,15 @@ test('находит часть слова: convict внутри convicts и con
 
   assert.deepEqual(slices(text, matches), ['convict', 'convict', 'convict']);
   assert.equal(text.slice(matches[0].start, matches[0].end), 'convict');
+});
+
+test('подсвечивает только с начала слова: rack в racking, но не в tracking', () => {
+  const matcher = createMatcher([{ id: 'c1', text: 'rack' }]);
+
+  assert.deepEqual(slices('racking', matcher.findMatches('racking')), ['rack']);
+  assert.equal(matcher.findMatches('tracking').length, 0);
+  assert.equal(matcher.findMatches('rack').length, 1);
+
+  const text = 'racking and tracking';
+  assert.deepEqual(slices(text, matcher.findMatches(text)), ['rack']);
 });

@@ -39,6 +39,8 @@ const STATE = {
   auth: {
     extensionId: 'test-extension-id',
     redirectUri: 'https://test-extension-id.chromiumapp.org/',
+    manifestClientId: 'chrome-client.apps.googleusercontent.com',
+    manifestClientConfigured: true,
     webClientId: 'web-client.apps.googleusercontent.com',
     clientConfigured: true,
   },
@@ -235,6 +237,10 @@ test('страница настроек показывает диагности�
   assert.equal(doc.getElementById('diag-extension-id').textContent, 'test-extension-id');
   assert.equal(
     doc.getElementById('diag-client-id').textContent,
+    'chrome-client.apps.googleusercontent.com',
+  );
+  assert.equal(
+    doc.getElementById('diag-web-client-id').textContent,
     'web-client.apps.googleusercontent.com',
   );
   assert.equal(
