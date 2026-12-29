@@ -70,7 +70,7 @@
     /** Записи о подсвеченных текстовых узлах — чтобы снимать подсветку вне экрана. */
     const records = new Set();
     /** Фрагменты, созданные самой подсветкой: их не нужно обрабатывать повторно. */
-    const generatedNodes = new WeakSet();
+    let generatedNodes = new WeakSet();
 
     /**
      * @param {Element} element
@@ -295,6 +295,7 @@
       if (nodes.some((node) => node.parentNode !== parent)) return false;
       parent.insertBefore(original, first);
       for (const node of nodes) {
+        if (node.nodeType === 3) generatedNodes.delete(node);
         if (node.parentNode === parent) parent.removeChild(node);
       }
       return true;
@@ -440,6 +441,11 @@
      */
     function unhighlightAll() {
       records.clear();
+      // После снятия подсветки нормализация может объединить новые текстовые
+      // узлы с ранее созданными фрагментами. Старый WeakSet помнил бы их как
+      // «сгенерированные» и пропустил бы при следующей подсветке, поэтому
+      // начинаем с чистого набора.
+      generatedNodes = new WeakSet();
       const marks = Array.from(doc.querySelectorAll(markSelector));
       const parents = new Set();
       for (const mark of marks) {

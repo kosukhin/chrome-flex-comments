@@ -187,6 +187,59 @@ test('диалог из контекстного меню сохраняет к�
   assert.equal(found[0].getAttribute('data-cfc-ids'), 'c2');
 });
 
+test('добавление новой записи не сбрасывает подсветку старых', async () => {
+  const oldComment = {
+    id: 'c1',
+    text: 'Москва',
+    comment: 'Столица',
+    url: '',
+    createdAt: '',
+  };
+  const env = createEnv({
+    html: '<p id="text">Это Москва — столица. А Питер — город.</p>',
+    comments: [oldComment],
+  });
+  await wait();
+  assert.equal(marks(env.doc).length, 1);
+  assert.equal(marks(env.doc)[0].getAttribute('data-cfc-ids'), 'c1');
+
+  env.sendMessage({
+    type: 'cfc:open-dialog',
+    payload: { text: 'Питер', hasSheet: true, sheetTitle: 'Мои комментарии' },
+  });
+  const shadow = env.getShadow();
+  env.setAddResponse((message) => ({
+    ok: true,
+    comments: [
+      oldComment,
+      {
+        id: 'c2',
+        text: message.text,
+        comment: message.comment,
+        url: message.url,
+        title: message.title,
+        createdAt: '2026-01-01T10:00:00.000Z',
+      },
+    ],
+  }));
+
+  shadow.querySelector('[data-ref="input"]').value = 'Город';
+  shadow
+    .querySelector('[data-action="save"]')
+    .dispatchEvent(new env.window.MouseEvent('click', { bubbles: true }));
+  await wait(80);
+
+  const found = Array.from(marks(env.doc));
+  assert.equal(found.length, 2);
+  assert.deepEqual(
+    found.map((mark) => [mark.textContent, mark.getAttribute('data-cfc-ids')]),
+    [
+      ['Москва', 'c1'],
+      ['Питер', 'c2'],
+    ],
+  );
+});
+
 test('диалог показывает ошибку, если таблица не выбрана', async () => {
   const env = createEnv({ comments: [] });
   await wait();

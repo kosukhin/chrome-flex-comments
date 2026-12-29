@@ -291,6 +291,33 @@ test('подсвечивает видимый текст внутри конте
   assert.equal(found[0].textContent, 'Москва');
 });
 
+test('после unhighlightAll подсветка в середине текста не теряется', () => {
+  const dom = new JSDOM(
+    '<!doctype html><html><body><p id="text">Это Москва — столица.</p></body></html>',
+    { url: 'https://example.com/page', pretendToBeVisual: true },
+  );
+  const { window } = dom;
+  const doc = window.document;
+  const rect = { top: 10, bottom: 30, left: 10, right: 210, width: 200, height: 20, x: 10, y: 10 };
+  window.Element.prototype.getBoundingClientRect = () => rect;
+  window.Element.prototype.getClientRects = () => [rect];
+
+  const matcher = createMatcher([{ id: 'c1', text: 'Москва' }]);
+  const highlighter = createHighlighter({ document: doc, matcher, window });
+
+  highlighter.refreshVisible();
+  assert.equal(doc.querySelectorAll('[data-cfc-mark]').length, 1);
+
+  highlighter.unhighlightAll();
+  highlighter.refreshVisible();
+
+  const found = doc.querySelectorAll('[data-cfc-mark]');
+  assert.equal(found.length, 1);
+  assert.equal(found[0].textContent, 'Москва');
+  assert.equal(found[0].getAttribute('data-cfc-ids'), 'c1');
+  assert.equal(doc.getElementById('text').textContent, 'Это Москва — столица.');
+});
+
 test('повторное обновление не подсвечивает остаток слова как отдельное совпадение', () => {
   const dom = new JSDOM('<!doctype html><html><body><p>домик</p></body></html>', {
     url: 'https://example.com/page',
