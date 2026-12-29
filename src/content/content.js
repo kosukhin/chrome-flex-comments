@@ -73,6 +73,17 @@
       padding-top: 8px;
       border-top: 1px solid rgba(255, 255, 255, 0.14);
     }
+    .tip__quote {
+      margin-bottom: 6px;
+      padding: 4px 8px;
+      border-left: 3px solid #e8710a;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffd7b0;
+      font-size: 12.5px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
     .tip__comment { white-space: pre-wrap; word-break: break-word; }
     .tip__meta { margin-top: 6px; font-size: 11.5px; color: #c7cdd8; word-break: break-word; }
     .tip__link { display: inline-block; margin-top: 6px; font-size: 11.5px; color: #9ec5ff; text-decoration: underline; }
@@ -460,6 +471,14 @@
     for (const item of items) {
       const block = document.createElement('div');
       block.className = 'tip__item';
+
+      const quoteText = String(item.text || mark.textContent || '').trim();
+      if (quoteText) {
+        const quote = document.createElement('div');
+        quote.className = 'tip__quote';
+        quote.textContent = quoteText;
+        block.appendChild(quote);
+      }
 
       const comment = document.createElement('div');
       comment.className = 'tip__comment';

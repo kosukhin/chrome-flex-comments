@@ -230,6 +230,7 @@ test('подсказка появляется при наведении на п�
 
   const tip = env.getShadow().querySelector('.tip');
   assert.equal(tip.hidden, false);
+  assert.equal(tip.querySelector('.tip__quote').textContent, 'Москва');
   assert.equal(tip.querySelector('.tip__comment').textContent, 'Столица России');
   assert.match(tip.textContent, /Источник/);
   assert.equal(tip.querySelector('a').href, 'https://example.com/source');
