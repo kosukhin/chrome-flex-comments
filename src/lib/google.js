@@ -409,6 +409,25 @@ export async function appendComment(spreadsheetId, comment) {
 }
 
 /**
+ * Обновляет строку комментария на листе.
+ * @param {string} spreadsheetId
+ * @param {number} rowNumber номер строки в таблице (нумерация с 1, шапка — строка 1)
+ * @param {{id: string, text: string, comment: string, url: string, title: string, createdAt: string}} comment
+ * @returns {Promise<void>}
+ */
+export async function updateCommentRow(spreadsheetId, rowNumber, comment) {
+  if (!Number.isInteger(rowNumber) || rowNumber < 2) {
+    throw new UserError('Не удалось определить строку комментария в таблице.', 'row');
+  }
+  const row = SHEET_HEADER.map((key) => String(comment?.[key] ?? ''));
+  await updateValues(
+    spreadsheetId,
+    `${SHEET_TAB_NAME}!A${rowNumber}:F${rowNumber}`,
+    [row],
+  );
+}
+
+/**
  * Удаляет строку комментария с листа.
  * @param {string} spreadsheetId
  * @param {number} rowNumber номер строки в таблице (нумерация с 1, шапка — строка 1)

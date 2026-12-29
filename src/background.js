@@ -338,6 +338,14 @@ const handlers = {
     return { comments };
   },
 
+  'cfc:update-comment': async (message) => {
+    const comments = await service.updateComment(String(message?.id || ''), {
+      text: message?.text,
+      comment: message?.comment,
+    });
+    return { comments };
+  },
+
   'cfc:delete-comment': async (message) => {
     const comments = await service.deleteComment(String(message?.id || ''));
     return { comments };

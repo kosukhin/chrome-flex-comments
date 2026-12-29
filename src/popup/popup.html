@@ -41,6 +41,37 @@
     </p>
     <p class="error" id="error" hidden></p>
 
+    <section class="block block--spaced">
+      <span class="block__label">Добавить слово вручную</span>
+      <input
+        type="text"
+        class="input"
+        id="add-text"
+        placeholder="Слово или фраза"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <textarea
+        class="input input--area"
+        id="add-comment"
+        placeholder="Перевод или комментарий"
+      ></textarea>
+      <button type="button" class="btn btn--primary btn--block" id="add-word">Добавить</button>
+    </section>
+
+    <section class="block block--spaced">
+      <span class="block__label">Слова в таблице</span>
+      <input
+        type="search"
+        class="input"
+        id="word-search"
+        placeholder="Найти слово или перевод"
+        autocomplete="off"
+      />
+      <div class="words" id="words-list"></div>
+      <p class="empty" id="words-empty" hidden>В таблице пока нет слов.</p>
+    </section>
+
     <div class="actions">
       <button type="button" class="btn btn--primary" id="sync">Синхронизировать</button>
       <button type="button" class="btn" id="options">Настройки</button>

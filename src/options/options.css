@@ -363,6 +363,25 @@ code {
   font-size: 12.5px;
 }
 
+.table__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.input--cell {
+  flex: 1 1 120px;
+  min-width: 0;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+}
+
+textarea.input--cell {
+  resize: vertical;
+}
+
 .empty {
   margin: 12px 0 0;
   color: var(--muted);

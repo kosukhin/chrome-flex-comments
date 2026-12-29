@@ -230,6 +230,108 @@ test('попап предлагает выбрать таблицу, если о
 });
 
 
+test('попап позволяет добавить слово вручную и найти/изменить/удалить его в таблице', async () => {
+  const { doc, window, sent } = loadPage('src/popup/popup.html', 'src/popup/popup.js');
+  await wait(80);
+
+  doc.getElementById('add-text').value = 'Италия';
+  doc.getElementById('add-comment').value = 'Страна';
+  doc
+    .getElementById('add-word')
+    .dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await wait(80);
+
+  const addMessage = sent.find((message) => message.type === 'cfc:add-comment');
+  assert.ok(addMessage, 'должно уйти сообщение cfc:add-comment');
+  assert.equal(addMessage.text, 'Италия');
+  assert.equal(addMessage.comment, 'Страна');
+  assert.equal(doc.getElementById('add-text').value, '');
+  assert.equal(doc.getElementById('add-comment').value, '');
+
+  const search = doc.getElementById('word-search');
+  search.value = 'столиц';
+  search.dispatchEvent(new window.Event('input', { bubbles: true }));
+  let words = doc.querySelectorAll('.word');
+  assert.equal(words.length, 1);
+  assert.match(words[0].textContent, /Москва/);
+
+  words[0]
+    .querySelector('[data-action="edit"]')
+    .dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await wait(10);
+
+  const editing = doc.querySelector('.word');
+  const textInput = editing.querySelector('[data-role="edit-text"]');
+  const commentInput = editing.querySelector('[data-role="edit-comment"]');
+  assert.equal(textInput.value, 'Москва');
+  assert.equal(commentInput.value, 'Столица России');
+  assert.equal(editing.querySelector('[data-role="edit-text"]').tagName, 'INPUT');
+  textInput.value = 'Москва';
+  commentInput.value = 'Столица мира';
+  editing
+    .querySelector('[data-action="save"]')
+    .dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await wait(80);
+
+  const updateMessage = sent.find((message) => message.type === 'cfc:update-comment');
+  assert.ok(updateMessage, 'должно уйти сообщение cfc:update-comment');
+  assert.equal(updateMessage.id, 'c1');
+  assert.equal(updateMessage.text, 'Москва');
+  assert.equal(updateMessage.comment, 'Столица мира');
+
+  words = doc.querySelectorAll('.word');
+  words[0]
+    .querySelector('[data-action="delete"]')
+    .dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await wait(80);
+  const deleteMessage = sent.find((message) => message.type === 'cfc:delete-comment');
+  assert.ok(deleteMessage, 'должно уйти сообщение cfc:delete-comment');
+  assert.equal(deleteMessage.id, 'c1');
+});
+
+test('страница настроек позволяет добавить и изменить комментарий', async () => {
+  const { doc, window, sent } = loadPage('src/options/options.html', 'src/options/options.js');
+  await wait();
+
+  doc.getElementById('new-comment-text').value = 'Италия';
+  doc.getElementById('new-comment-comment').value = 'Страна';
+  doc
+    .querySelector('[data-action="add-comment"]')
+    .dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await wait(80);
+
+  const addMessage = sent.find((message) => message.type === 'cfc:add-comment');
+  assert.ok(addMessage, 'должно уйти сообщение cfc:add-comment');
+  assert.equal(addMessage.text, 'Италия');
+  assert.equal(addMessage.comment, 'Страна');
+
+  const editButton = [...doc.querySelectorAll('#comments-body tr .table__actions button')].find(
+    (button) => button.textContent === 'Изменить',
+  );
+  assert.ok(editButton, 'в списке комментариев должна быть кнопка «Изменить»');
+  editButton.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await wait(10);
+
+  const textInput = doc.querySelector('#comments-body [data-role="edit-text"]');
+  const commentInput = doc.querySelector('#comments-body [data-role="edit-comment"]');
+  assert.ok(textInput && commentInput);
+  assert.equal(textInput.value, 'Москва');
+  assert.equal(commentInput.value, 'Столица России');
+
+  textInput.value = 'Москва';
+  commentInput.value = 'Столица мира';
+  doc
+    .querySelector('[data-action="save-edit"]')
+    .dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await wait(80);
+
+  const updateMessage = sent.find((message) => message.type === 'cfc:update-comment');
+  assert.ok(updateMessage, 'должно уйти сообщение cfc:update-comment');
+  assert.equal(updateMessage.id, 'c1');
+  assert.equal(updateMessage.text, 'Москва');
+  assert.equal(updateMessage.comment, 'Столица мира');
+});
+
 test('страница настроек показывает диагностику Google', async () => {
   const { doc } = loadPage('src/options/options.html', 'src/options/options.js');
   await wait();

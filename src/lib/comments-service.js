@@ -80,6 +80,48 @@ export async function addComment(input) {
 }
 
 /**
+ * Изменяет слово и/или комментарий существующей записи и перечитывает таблицу.
+ * @param {string} id
+ * @param {{text: string, comment: string}} input
+ * @returns {Promise<CommentRecord[]>}
+ */
+export async function updateComment(id, input) {
+  const targetId = String(id || '');
+  const text = String(input?.text || '').trim();
+  const comment = String(input?.comment || '').trim();
+
+  if (!targetId) throw new UserError('Комментарий не найден — обновите список.', 'not-found');
+  if (!text) throw new UserError('Введите слово или фразу.', 'no-text');
+  if (!comment) throw new UserError('Введите текст комментария.', 'empty-comment');
+
+  const settings = await store.getSettings();
+  if (!settings.spreadsheet?.id) {
+    throw new UserError(
+      'Сначала выберите Google Таблицу для хранения комментариев: Настройки → Выбрать таблицу.',
+      'no-sheet',
+    );
+  }
+  const comments = await store.getComments();
+  const target = comments.find((item) => item.id === targetId);
+  if (!target) throw new UserError('Комментарий не найден — обновите список.', 'not-found');
+  if (typeof target.row !== 'number') {
+    throw new UserError('Не удалось определить строку комментария в таблице.', 'row');
+  }
+
+  await google.ensureCommentsSheet(settings.spreadsheet.id);
+  await google.updateCommentRow(settings.spreadsheet.id, target.row, {
+    id: target.id,
+    text,
+    comment,
+    url: target.url || '',
+    title: target.title || '',
+    createdAt: target.createdAt || '',
+  });
+
+  return syncComments();
+}
+
+/**
  * Удаляет комментарий из таблицы.
  * @param {string} id
  * @returns {Promise<CommentRecord[]>}
