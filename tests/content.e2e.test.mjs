@@ -36,12 +36,21 @@ function createEnv(options = {}) {
   const { window } = dom;
 
   // jsdom не считает размеры — подменяем, иначе content-скрипт считает текст невидимым.
-  window.Element.prototype.getClientRects = function getClientRects() {
-    return [{ width: 120, height: 16, top: 12, left: 12, right: 132, bottom: 28, x: 12, y: 12 }];
-  };
-  window.Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
-    return { width: 120, height: 16, top: 12, left: 12, right: 132, bottom: 28, x: 12, y: 12 };
-  };
+  if (typeof options.rect === 'function') {
+    window.Element.prototype.getClientRects = function getClientRects() {
+      return [options.rect(this)];
+    };
+    window.Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      return options.rect(this);
+    };
+  } else {
+    window.Element.prototype.getClientRects = function getClientRects() {
+      return [{ width: 120, height: 16, top: 12, left: 12, right: 132, bottom: 28, x: 12, y: 12 }];
+    };
+    window.Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      return { width: 120, height: 16, top: 12, left: 12, right: 132, bottom: 28, x: 12, y: 12 };
+    };
+  }
 
   const storageData = { cfc_comments: options.comments || [] };
   const runtimeListeners = [];
@@ -329,6 +338,57 @@ test('изменение хранилища перерисовывает под�
   await wait(20);
   assert.equal(marks(env.doc).length, 0);
   assert.match(env.doc.getElementById('text').textContent, /столица/);
+});
+
+test('подсветка ограничена видимой частью и обновляется после остановки прокрутки', async () => {
+  let scrollY = 0;
+  const makeRect = (top) => ({
+    top,
+    bottom: top + 20,
+    left: 10,
+    right: 210,
+    width: 200,
+    height: 20,
+    x: 10,
+    y: top,
+  });
+
+  const env = createEnv({
+    html: '<p id="first">Москва — столица.</p><p id="second">Москва — город.</p>',
+    comments: [{ id: 'c1', text: 'Москва', comment: 'Столица', url: '', createdAt: '' }],
+    rect(element) {
+      if (element && element.nodeType === 1) {
+        const paragraph =
+          element.id === 'first' || element.id === 'second'
+            ? element
+            : element.closest?.('p');
+        if (paragraph) {
+          return makeRect((paragraph.id === 'first' ? 10 : 900) - scrollY);
+        }
+      }
+      return { top: 0, bottom: 768, left: 0, right: 1024, width: 1024, height: 768, x: 0, y: 0 };
+    },
+  });
+  await wait();
+
+  assert.equal(marks(env.doc).length, 1);
+  assert.ok(env.doc.querySelector('#first [data-cfc-mark]'));
+  assert.equal(env.doc.querySelector('#second [data-cfc-mark]'), null);
+
+  scrollY = 880;
+  env.window.dispatchEvent(new env.window.Event('scroll'));
+  await wait(30);
+  assert.equal(
+    env.doc.querySelector('#second [data-cfc-mark]'),
+    null,
+    'во время прокрутки тяжёлая перерисовка не запускается',
+  );
+
+  await wait(220);
+  assert.equal(marks(env.doc).length, 1);
+  assert.equal(env.doc.querySelector('#first [data-cfc-mark]'), null);
+  assert.equal(env.doc.querySelector('#first').textContent, 'Москва — столица.');
+  assert.equal(env.doc.querySelector('#second [data-cfc-mark]').textContent, 'Москва');
 });
 
 test('динамически добавленный текст подсвечивается наблюдателем', async () => {

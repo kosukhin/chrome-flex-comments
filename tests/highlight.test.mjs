@@ -186,3 +186,133 @@ test('пустой список комментариев не меняет DOM',
   assert.equal(highlighter.highlightAll(), 0);
   assert.equal(doc.body.innerHTML, before);
 });
+
+test('refreshVisible подсвечивает только видимую область и обновляется при прокрутке', () => {
+  const dom = new JSDOM(
+    '<!doctype html><html><body><p id="first">Москва — столица.</p><p id="second">Москва — город.</p></body></html>',
+    { url: 'https://example.com/page', pretendToBeVisual: true },
+  );
+  const { window } = dom;
+  const doc = window.document;
+  let scrollY = 0;
+
+  const makeRect = (top) => ({
+    top,
+    bottom: top + 20,
+    left: 10,
+    right: 210,
+    width: 200,
+    height: 20,
+    x: 10,
+    y: top,
+  });
+
+  function rectFor(element) {
+    if (element && element.nodeType === 1) {
+      const paragraph =
+        element.id === 'first' || element.id === 'second'
+          ? element
+          : element.closest?.('p');
+      if (paragraph) {
+        const base = (paragraph.id === 'first' ? 10 : 900) - scrollY;
+        return makeRect(base);
+      }
+    }
+    return { top: 0, bottom: 768, left: 0, right: 1024, width: 1024, height: 768, x: 0, y: 0 };
+  }
+
+  window.Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+    return rectFor(this);
+  };
+  window.Element.prototype.getClientRects = function getClientRects() {
+    return [rectFor(this)];
+  };
+
+  const matcher = createMatcher([{ id: 'c1', text: 'Москва' }]);
+  const highlighter = createHighlighter({
+    document: doc,
+    matcher,
+    window,
+  });
+
+  highlighter.refreshVisible();
+  assert.equal(doc.querySelectorAll('[data-cfc-mark]').length, 1);
+  assert.equal(doc.querySelector('#first [data-cfc-mark]').textContent, 'Москва');
+  assert.equal(doc.querySelector('#second [data-cfc-mark]'), null);
+
+  scrollY = 880;
+  highlighter.refreshVisible();
+  assert.equal(doc.querySelectorAll('[data-cfc-mark]').length, 1);
+  assert.equal(doc.querySelector('#first [data-cfc-mark]'), null);
+  assert.equal(doc.querySelector('#first').textContent, 'Москва — столица.');
+  assert.equal(doc.querySelector('#second [data-cfc-mark]').textContent, 'Москва');
+
+  scrollY = 0;
+  highlighter.refreshVisible();
+  assert.equal(doc.querySelectorAll('[data-cfc-mark]').length, 1);
+  assert.equal(doc.querySelector('#first [data-cfc-mark]').textContent, 'Москва');
+  assert.equal(doc.querySelector('#second [data-cfc-mark]'), null);
+});
+
+test('подсвечивает видимый текст внутри контейнера нулевой высоты', () => {
+  const dom = new JSDOM(
+    '<!doctype html><html><body><div id="zero"><div id="absolute">Москва</div></div></body></html>',
+    { url: 'https://example.com/page', pretendToBeVisual: true },
+  );
+  const { window } = dom;
+  const doc = window.document;
+
+  function rectFor(element) {
+    if (element && element.nodeType === 1) {
+      const absolute = element.closest?.('#absolute');
+      if (absolute) {
+        return { top: 10, bottom: 30, left: 10, right: 210, width: 200, height: 20, x: 10, y: 10 };
+      }
+      if (element.id === 'zero') {
+        return { top: 0, bottom: 0, left: 0, right: 800, width: 800, height: 0, x: 0, y: 0 };
+      }
+    }
+    return { top: 0, bottom: 768, left: 0, right: 1024, width: 1024, height: 768, x: 0, y: 0 };
+  }
+
+  window.Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+    return rectFor(this);
+  };
+  window.Element.prototype.getClientRects = function getClientRects() {
+    return [rectFor(this)];
+  };
+
+  const matcher = createMatcher([{ id: 'c1', text: 'Москва' }]);
+  const highlighter = createHighlighter({ document: doc, matcher, window });
+  highlighter.refreshVisible();
+
+  const found = doc.querySelectorAll('[data-cfc-mark]');
+  assert.equal(found.length, 1);
+  assert.equal(found[0].textContent, 'Москва');
+});
+
+test('повторное обновление не подсвечивает остаток слова как отдельное совпадение', () => {
+  const dom = new JSDOM('<!doctype html><html><body><p>домик</p></body></html>', {
+    url: 'https://example.com/page',
+    pretendToBeVisual: true,
+  });
+  const { window } = dom;
+  const doc = window.document;
+  const rect = { top: 10, bottom: 30, left: 10, right: 110, width: 100, height: 20, x: 10, y: 10 };
+  window.Element.prototype.getBoundingClientRect = () => rect;
+  window.Element.prototype.getClientRects = () => [rect];
+
+  const matcher = createMatcher([
+    { id: 'c1', text: 'дом' },
+    { id: 'c2', text: 'ик' },
+  ]);
+  const highlighter = createHighlighter({ document: doc, matcher, window });
+
+  highlighter.refreshVisible();
+  highlighter.refreshVisible();
+
+  const found = doc.querySelectorAll('[data-cfc-mark]');
+  assert.equal(found.length, 1);
+  assert.equal(found[0].textContent, 'дом');
+  assert.equal(doc.body.textContent, 'домик');
+});
