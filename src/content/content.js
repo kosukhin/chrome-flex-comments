@@ -33,6 +33,7 @@
     hideTimer: null,
     pendingNodes: new Set(),
     flushTimer: null,
+    viewportTimer: null,
     dialog: { open: false, text: '', hasSheet: false },
   };
 
@@ -494,6 +495,8 @@
       cancelHide();
       return;
     }
+    // Во время выделения мышью не строим подсказки — это ускоряет выделение.
+    if (event.buttons) return;
     const mark = findMark(event.target);
     if (mark) {
       showTooltip(mark);
@@ -849,10 +852,49 @@
     state.applying = true;
     try {
       state.highlighter.unhighlightAll();
-      if (matcherProxy.size) state.highlighter.highlightAll();
+      if (matcherProxy.size) state.highlighter.refreshVisible();
     } finally {
       state.applying = false;
     }
+  }
+
+  /**
+   * Обновляет подсветку под текущую видимую часть страницы.
+   * Вызывается только после остановки прокрутки, чтобы не нагружать её.
+   */
+  function refreshViewport() {
+    if (!state.highlighter || !state.matcher || !state.matcher.size) return;
+    state.applying = true;
+    try {
+      state.highlighter.refreshVisible();
+    } catch {
+      /* подсветка не должна ломать страницу */
+    } finally {
+      state.applying = false;
+    }
+  }
+
+  /**
+   * Откладывает обновление подсветки до остановки прокрутки/изменения размера.
+   * Сам обработчик прокрутки остаётся предельно дешёвым.
+   * @param {number} [delay]
+   */
+  function scheduleViewportRefresh(delay = 160) {
+    if (state.viewportTimer) clearTimeout(state.viewportTimer);
+    state.viewportTimer = setTimeout(() => {
+      state.viewportTimer = null;
+      refreshViewport();
+    }, delay);
+  }
+
+  function onScroll() {
+    if (refs.tip && !refs.tip.hidden) hideTooltip();
+    scheduleViewportRefresh();
+  }
+
+  function onResize() {
+    hideTooltip();
+    scheduleViewportRefresh(120);
   }
 
   /**
@@ -894,7 +936,7 @@
     try {
       for (const node of nodes) {
         if (!node || !node.isConnected) continue;
-        state.highlighter.highlightRoot(node);
+        state.highlighter.highlightRoot(node, { visibleOnly: true });
       }
     } finally {
       state.applying = false;
@@ -962,8 +1004,8 @@
         },
         true,
       );
-      window.addEventListener('scroll', hideTooltip, true);
-      window.addEventListener('resize', hideTooltip);
+      window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+      window.addEventListener('resize', onResize, { passive: true });
       startObserver();
 
       if (chrome?.storage?.onChanged) {
