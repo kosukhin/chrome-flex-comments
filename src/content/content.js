@@ -87,6 +87,19 @@
     .tip__comment { white-space: pre-wrap; word-break: break-word; }
     .tip__meta { margin-top: 6px; font-size: 11.5px; color: #c7cdd8; word-break: break-word; }
     .tip__link { display: inline-block; margin-top: 6px; font-size: 11.5px; color: #9ec5ff; text-decoration: underline; }
+    .tip__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .tip__edit {
+      padding: 4px 10px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tip__edit:hover { background: rgba(255, 255, 255, 0.22); }
 
     .overlay {
       position: fixed;
@@ -124,6 +137,30 @@
       font-size: 13px;
       white-space: pre-wrap;
       word-break: break-word;
+    }
+    .dialog__quote[hidden] { display: none; }
+    .dialog__field { display: block; margin-bottom: 12px; }
+    .dialog__field[hidden] { display: none; }
+    .dialog__label {
+      display: block;
+      margin-bottom: 5px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #475467;
+    }
+    .dialog__text {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid #d0d5dd;
+      border-radius: 10px;
+      font: inherit;
+      color: inherit;
+      background: #ffffff;
+    }
+    .dialog__text:focus {
+      outline: none;
+      border-color: #e8710a;
+      box-shadow: 0 0 0 3px rgba(232, 113, 10, 0.18);
     }
     .dialog__input {
       width: 100%;
@@ -268,12 +305,25 @@
     dialog.setAttribute('role', 'dialog');
     dialog.setAttribute('aria-modal', 'true');
     dialog.setAttribute('aria-label', 'Новый комментарий');
+    refs.dialog = dialog;
 
-    dialog.appendChild(el('h2', 'dialog__title', 'Новый комментарий'));
+    refs.dialogTitle = el('h2', 'dialog__title', 'Новый комментарий');
+    dialog.appendChild(refs.dialogTitle);
 
     refs.quote = el('div', 'dialog__quote');
     refs.quote.setAttribute('data-ref', 'quote');
     dialog.appendChild(refs.quote);
+
+    refs.textField = el('label', 'dialog__field');
+    refs.textField.hidden = true;
+    refs.textField.appendChild(el('span', 'dialog__label', 'Слово или фраза'));
+    refs.textInput = el('input', 'dialog__text');
+    refs.textInput.type = 'text';
+    refs.textInput.setAttribute('data-ref', 'text-input');
+    refs.textInput.placeholder = 'Слово или фраза';
+    refs.textInput.autocomplete = 'off';
+    refs.textField.appendChild(refs.textInput);
+    dialog.appendChild(refs.textField);
 
     refs.input = el('textarea', 'dialog__input');
     refs.input.setAttribute('data-ref', 'input');
@@ -328,7 +378,7 @@
     refs.overlay.addEventListener('click', (event) => {
       if (event.target === refs.overlay) closeDialog();
     });
-    refs.input.addEventListener('keydown', (event) => {
+    const onDialogKeydown = (event) => {
       if (event.key === 'Escape') {
         event.preventDefault();
         closeDialog();
@@ -336,7 +386,9 @@
         event.preventDefault();
         void submitDialog();
       }
-    });
+    };
+    refs.input.addEventListener('keydown', onDialogKeydown);
+    refs.textInput.addEventListener('keydown', onDialogKeydown);
 
     container.appendChild(host);
     return true;
@@ -507,6 +559,23 @@
         block.appendChild(link);
       }
 
+      const actions = document.createElement('div');
+      actions.className = 'tip__actions';
+      const editButton = document.createElement('button');
+      editButton.type = 'button';
+      editButton.className = 'tip__edit';
+      editButton.setAttribute('data-action', 'edit');
+      editButton.setAttribute('data-id', String(item.id));
+      editButton.textContent = 'Редактировать';
+      editButton.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        hideTooltip();
+        openEditDialog(item);
+      });
+      actions.appendChild(editButton);
+      block.appendChild(actions);
+
       refs.tip.appendChild(block);
     }
 
@@ -530,7 +599,7 @@
   }
 
   /* ---------------------------------------------------------------- */
-  /* Диалог добавления комментария                                     */
+  /* Диалог добавления и редактирования комментария                    */
   /* ---------------------------------------------------------------- */
 
   /**
@@ -544,12 +613,22 @@
 
     state.dialog = {
       open: true,
+      mode: 'add',
+      id: null,
       text,
       hasSheet: Boolean(payload?.hasSheet),
+      saving: false,
     };
 
+    refs.dialogTitle.textContent = 'Новый комментарий';
+    refs.dialog.setAttribute('aria-label', 'Новый комментарий');
     refs.quote.textContent = text;
+    refs.quote.hidden = false;
+    refs.textField.hidden = true;
+    refs.textInput.value = text;
+    refs.textInput.disabled = false;
     refs.input.value = '';
+    refs.input.placeholder = 'Что вы думаете об этом фрагменте?';
     refs.input.disabled = false;
     refs.saveButton.disabled = false;
     refs.saveButton.textContent = 'Сохранить';
@@ -571,6 +650,53 @@
       }
     }, 0);
     return true;
+  }
+
+  /**
+   * Открывает диалог редактирования сохранённого слова и его перевода.
+   * @param {{id: string, text: string, comment: string}} item
+   */
+  function openEditDialog(item) {
+    if (!ensureSurface() || !item) return;
+    const text = String(item.text || '').trim();
+    if (!text) return;
+
+    state.dialog = {
+      open: true,
+      mode: 'edit',
+      id: String(item.id),
+      text,
+      hasSheet: true,
+      saving: false,
+    };
+
+    refs.dialogTitle.textContent = 'Редактировать комментарий';
+    refs.dialog.setAttribute('aria-label', 'Редактировать комментарий');
+    refs.quote.hidden = true;
+    refs.quote.textContent = text;
+    refs.textField.hidden = false;
+    refs.textInput.value = text;
+    refs.textInput.disabled = false;
+    refs.input.value = String(item.comment || '');
+    refs.input.placeholder = 'Перевод или комментарий';
+    refs.input.disabled = false;
+    refs.saveButton.disabled = false;
+    refs.saveButton.textContent = 'Сохранить';
+    refs.cancelButton.disabled = false;
+    refs.note.className = 'dialog__note';
+    refs.note.textContent = 'Изменения сохранятся в Google Таблицу.';
+    refs.error.hidden = true;
+    refs.error.textContent = '';
+    refs.optionsButton.hidden = true;
+    refs.overlay.hidden = false;
+    setTimeout(() => {
+      try {
+        if (state.dialog.mode === 'edit') refs.textInput.focus();
+        else refs.input.focus();
+      } catch {
+        /* фокус не критичен */
+      }
+    }, 0);
   }
 
   function closeDialog() {
@@ -599,10 +725,53 @@
     }
     if (refs.cancelButton) refs.cancelButton.disabled = saving;
     if (refs.input) refs.input.disabled = saving;
+    if (refs.textInput) refs.textInput.disabled = saving;
   }
 
   async function submitDialog() {
     if (!state.dialog.open || state.dialog.saving) return;
+    const editing = state.dialog.mode === 'edit';
+
+    if (editing) {
+      const text = refs.textInput.value.trim();
+      const comment = refs.input.value.trim();
+      if (!text) {
+        showDialogError('Введите слово или фразу.');
+        refs.textInput.focus();
+        return;
+      }
+      if (!comment) {
+        showDialogError('Введите перевод или комментарий.');
+        refs.input.focus();
+        return;
+      }
+
+      showDialogError('');
+      setSaving(true);
+      const response = await sendToBackground({
+        type: 'cfc:update-comment',
+        id: state.dialog.id,
+        text,
+        comment,
+      });
+      setSaving(false);
+
+      if (!response) {
+        showDialogError('Расширение не отвечает. Обновите страницу и попробуйте снова.');
+        return;
+      }
+      if (!response.ok) {
+        showDialogError(response.error || 'Не удалось сохранить изменения.');
+        if (response.code === 'no-sheet') refs.optionsButton.hidden = false;
+        return;
+      }
+
+      closeDialog();
+      showToast('Комментарий обновлён.', 'success');
+      if (Array.isArray(response.comments)) applyComments(response.comments);
+      return;
+    }
+
     const comment = refs.input.value.trim();
     if (!comment) {
       showDialogError('Введите текст комментария.');

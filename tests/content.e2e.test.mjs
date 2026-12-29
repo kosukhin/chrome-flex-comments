@@ -236,6 +236,78 @@ test('подсказка появляется при наведении на п�
   assert.equal(tip.querySelector('a').href, 'https://example.com/source');
 });
 
+test('кнопка редактировать в подсказке открывает диалог и сохраняет изменения', async () => {
+  const env = createEnv({
+    comments: [
+      {
+        id: 'c1',
+        text: 'Москва',
+        comment: 'Столица',
+        url: 'https://example.com/source',
+        title: 'Источник',
+        createdAt: '2026-01-01T10:00:00.000Z',
+      },
+    ],
+  });
+  await wait();
+
+  const mark = marks(env.doc)[0];
+  mark.dispatchEvent(new env.window.MouseEvent('mouseover', { bubbles: true }));
+  await wait(20);
+
+  const shadow = env.getShadow();
+  const editButton = shadow.querySelector('.tip__edit');
+  assert.ok(editButton, 'в подсказке должна быть кнопка редактирования');
+  assert.equal(editButton.textContent, 'Редактировать');
+
+  editButton.dispatchEvent(new env.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  await wait(10);
+
+  const overlay = shadow.querySelector('.overlay');
+  assert.equal(overlay.hidden, false);
+  assert.equal(shadow.querySelector('.dialog__title').textContent, 'Редактировать комментарий');
+  assert.equal(shadow.querySelector('[data-ref="quote"]').hidden, true);
+
+  const textInput = shadow.querySelector('[data-ref="text-input"]');
+  const commentInput = shadow.querySelector('[data-ref="input"]');
+  assert.equal(textInput.value, 'Москва');
+  assert.equal(commentInput.value, 'Столица');
+
+  env.setAddResponse((message) => {
+    assert.equal(message.type, 'cfc:update-comment');
+    assert.equal(message.id, 'c1');
+    assert.equal(message.text, 'столица');
+    assert.equal(message.comment, 'Главный город');
+    return {
+      ok: true,
+      comments: [
+        {
+          id: 'c1',
+          text: message.text,
+          comment: message.comment,
+          url: 'https://example.com/source',
+          title: 'Источник',
+          createdAt: '2026-01-01T10:00:00.000Z',
+        },
+      ],
+    };
+  });
+
+  textInput.value = 'столица';
+  commentInput.value = 'Главный город';
+  shadow
+    .querySelector('[data-action="save"]')
+    .dispatchEvent(new env.window.MouseEvent('click', { bubbles: true }));
+
+  await wait(80);
+
+  assert.equal(overlay.hidden, true, 'диалог должен закрыться после сохранения');
+  const found = marks(env.doc);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].textContent, 'столица');
+  assert.equal(found[0].getAttribute('data-cfc-ids'), 'c1');
+});
+
 test('изменение хранилища перерисовывает подсветку', async () => {
   const env = createEnv({ comments: [] });
   await wait();

@@ -205,7 +205,15 @@ async function fakeFetch(url, init = {}) {
       return jsonResponse({ values: state.rows });
     }
     if (method === 'PUT') {
-      state.header = payload?.values?.[0] || [];
+      if (range.includes('!A1:F1')) {
+        state.header = payload?.values?.[0] || [];
+      } else {
+        const rowMatch = range.match(/!A(\d+):F\1$/);
+        if (rowMatch) {
+          const rowNumber = Number(rowMatch[1]);
+          state.rows[rowNumber - 2] = payload?.values?.[0] || [];
+        }
+      }
       return jsonResponse({ updatedRows: 1 });
     }
   }
@@ -361,6 +369,63 @@ test('add-comment не принимает пустой текст коммент
   assert.equal(result.code, 'empty-comment');
 });
 
+
+test('update-comment меняет слово и перевод в таблице и обновляет кеш', async () => {
+  const before = await call({ type: 'cfc:get-state' });
+  const target = before.comments[0];
+
+  const result = await call({
+    type: 'cfc:update-comment',
+    id: target.id,
+    text: 'Россия',
+    comment: 'Страна',
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.comments.length, 1);
+  assert.equal(result.comments[0].id, target.id);
+  assert.equal(result.comments[0].text, 'Россия');
+  assert.equal(result.comments[0].comment, 'Страна');
+  assert.equal(result.comments[0].url, target.url);
+  assert.equal(result.comments[0].title, target.title);
+
+  const state = spreadsheetState.get('sheet-1');
+  assert.equal(state.rows[0][0], target.id);
+  assert.equal(state.rows[0][1], 'Россия');
+  assert.equal(state.rows[0][2], 'Страна');
+});
+
+test('update-comment проверяет входные данные и наличие записи', async () => {
+  const before = await call({ type: 'cfc:get-state' });
+  const target = before.comments[0];
+
+  const noText = await call({
+    type: 'cfc:update-comment',
+    id: target.id,
+    text: '   ',
+    comment: 'Перевод',
+  });
+  assert.equal(noText.ok, false);
+  assert.equal(noText.code, 'no-text');
+
+  const noComment = await call({
+    type: 'cfc:update-comment',
+    id: target.id,
+    text: 'Слово',
+    comment: '',
+  });
+  assert.equal(noComment.ok, false);
+  assert.equal(noComment.code, 'empty-comment');
+
+  const missing = await call({
+    type: 'cfc:update-comment',
+    id: 'does-not-exist',
+    text: 'Слово',
+    comment: 'Перевод',
+  });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.code, 'not-found');
+});
 
 test('delete-comment удаляет строку из таблицы', async () => {
   const before = await call({ type: 'cfc:get-state' });

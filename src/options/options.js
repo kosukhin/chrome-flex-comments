@@ -19,6 +19,8 @@ const refs = {
   commentsFilter: document.getElementById('comments-filter'),
   commentsBody: document.getElementById('comments-body'),
   commentsEmpty: document.getElementById('comments-empty'),
+  newCommentText: document.getElementById('new-comment-text'),
+  newCommentComment: document.getElementById('new-comment-comment'),
   diagResult: document.getElementById('diag-result'),
   diagExtensionId: document.getElementById('diag-extension-id'),
   diagClientId: document.getElementById('diag-client-id'),
@@ -308,12 +310,24 @@ function renderComments() {
     row.appendChild(dateCell);
 
     const actionCell = document.createElement('td');
+    const actions = document.createElement('div');
+    actions.className = 'table__actions';
+
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'btn btn--small';
+    edit.textContent = 'Изменить';
+    edit.addEventListener('click', () => startEditComment(item, row));
+    actions.appendChild(edit);
+
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'btn btn--small btn--danger';
     remove.textContent = 'Удалить';
     remove.addEventListener('click', () => void removeComment(item));
-    actionCell.appendChild(remove);
+    actions.appendChild(remove);
+
+    actionCell.appendChild(actions);
     row.appendChild(actionCell);
 
     refs.commentsBody.appendChild(row);
@@ -325,6 +339,129 @@ function renderComments() {
       ? 'Ничего не найдено по фильтру.'
       : 'Комментариев пока нет. Добавьте первый через контекстное меню на любой странице.';
   }
+}
+
+/**
+ * Переводит строку таблицы комментариев в режим редактирования.
+ * @param {{id: string, text: string, comment: string}} item
+ * @param {HTMLTableRowElement} row
+ */
+function startEditComment(item, row) {
+  row.textContent = '';
+
+  const textCell = document.createElement('td');
+  textCell.className = 'table__text';
+  const textInput = document.createElement('input');
+  textInput.type = 'text';
+  textInput.className = 'input input--cell';
+  textInput.value = item.text || '';
+  textInput.setAttribute('data-role', 'edit-text');
+  textInput.setAttribute('aria-label', 'Слово или фраза');
+  textCell.appendChild(textInput);
+  row.appendChild(textCell);
+
+  const commentCell = document.createElement('td');
+  const commentInput = document.createElement('textarea');
+  commentInput.className = 'input input--cell';
+  commentInput.value = item.comment || '';
+  commentInput.setAttribute('data-role', 'edit-comment');
+  commentInput.setAttribute('aria-label', 'Перевод или комментарий');
+  commentCell.appendChild(commentInput);
+  row.appendChild(commentCell);
+
+  const pageCell = document.createElement('td');
+  pageCell.textContent = item.url ? hostOf(item.url) : item.title || '—';
+  row.appendChild(pageCell);
+
+  const dateCell = document.createElement('td');
+  dateCell.textContent = formatDateTime(item.createdAt);
+  row.appendChild(dateCell);
+
+  const actionCell = document.createElement('td');
+  const actions = document.createElement('div');
+  actions.className = 'table__actions';
+
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'btn btn--small btn--primary';
+  save.textContent = 'Сохранить';
+  save.setAttribute('data-action', 'save-edit');
+  save.addEventListener('click', () => void saveComment(item, textInput, commentInput, save));
+  actions.appendChild(save);
+
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'btn btn--small';
+  cancel.textContent = 'Отмена';
+  cancel.addEventListener('click', () => renderComments());
+  actions.appendChild(cancel);
+
+  actionCell.appendChild(actions);
+  row.appendChild(actionCell);
+
+  textInput.focus();
+}
+
+/**
+ * @param {{id: string}} item
+ * @param {HTMLInputElement} textInput
+ * @param {HTMLTextAreaElement} commentInput
+ * @param {HTMLButtonElement} saveButton
+ */
+async function saveComment(item, textInput, commentInput, saveButton) {
+  const text = textInput.value.trim();
+  const comment = commentInput.value.trim();
+  if (!text) {
+    showToast('Введите слово или фразу.', 'error');
+    textInput.focus();
+    return;
+  }
+  if (!comment) {
+    showToast('Введите перевод или комментарий.', 'error');
+    commentInput.focus();
+    return;
+  }
+  await runTask('update', async () => {
+    saveButton.disabled = true;
+    const response = await send({
+      type: 'cfc:update-comment',
+      id: item.id,
+      text,
+      comment,
+    });
+    saveButton.disabled = false;
+    if (!response.ok) throw new Error(response.error || 'Не удалось изменить комментарий.');
+    state.comments = response.comments || [];
+    renderComments();
+    showToast('Комментарий обновлён.', 'success');
+  });
+}
+
+/**
+ * Добавляет слово и перевод вручную, без выделения текста на странице.
+ */
+async function addManualComment() {
+  const text = refs.newCommentText ? refs.newCommentText.value.trim() : '';
+  const comment = refs.newCommentComment ? refs.newCommentComment.value.trim() : '';
+  if (!text) {
+    showToast('Введите слово или фразу.', 'error');
+    if (refs.newCommentText) refs.newCommentText.focus();
+    return;
+  }
+  if (!comment) {
+    showToast('Введите перевод или комментарий.', 'error');
+    if (refs.newCommentComment) refs.newCommentComment.focus();
+    return;
+  }
+  await runTask('add', async () => {
+    const response = await send({ type: 'cfc:add-comment', text, comment, url: '', title: '' });
+    if (!response.ok) throw new Error(response.error || 'Не удалось добавить слово.');
+    state.comments = response.comments || [];
+    if (refs.newCommentText) refs.newCommentText.value = '';
+    if (refs.newCommentComment) refs.newCommentComment.value = '';
+    renderComments();
+    showToast('Слово добавлено.', 'success');
+  });
 }
 
 /**
@@ -593,6 +730,7 @@ const actions = {
     copyText(refs.diagWebClientId?.textContent?.trim() || '', 'client_id Web-клиента'),
   'copy-redirect': () => copyText(refs.diagRedirect?.textContent?.trim() || '', 'redirect URI'),
   sync: () => syncNow(),
+  'add-comment': () => addManualComment(),
   'create-sheet': () => createSpreadsheet(),
   'clear-sheet': () => clearSpreadsheet(),
   'toggle-picker': () => togglePicker(),
